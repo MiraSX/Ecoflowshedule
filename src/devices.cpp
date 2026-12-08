@@ -8,6 +8,7 @@
 
 #include "battery_history.h"
 #include "drivers/drivers.h"
+#include "drivers/ecoflow.h"
 #include "report.h"
 #include "hid.h"
 
@@ -163,6 +164,7 @@ std::vector<DeviceStatus> PollAllDevices() {
     PollMaono(ctx);  // MAONO PD200W receiver (352F:040E), experimental battery query
     PollPressPlayIcarus(ctx);
     PollHeadsetControl(ctx);
+    PollEcoFlow(ctx);  // not a USB / Bluetooth device: read from the EcoFlow cloud when configured
     PollJblSpeaker(ctx);  // before the Bluetooth fallback, which skips devices already listed by name
     PollBluetooth(ctx);   // before the generic HID check: Windows' own level wins for the same device
     PollGenericHid(ctx);
@@ -189,4 +191,5 @@ std::wstring DumpHidCollections() {
 
 void ShutdownDevices() {
     ShutdownAirPods();
+    ecoflow::Shutdown();
 }

@@ -329,3 +329,24 @@ Recent session: {runtime} =
 Historical average: {runtime} =
 Battery health unavailable =
 ~{days} days =
+
+# EcoFlow station (cloud)
+EcoFlow station... =
+EcoFlow station =
+Connect with: =
+EcoFlow app account (e-mail and password) =
+Developer keys (developer.ecoflow.com) =
+E-mail: =
+Password: =
+Access Key: =
+Secret Key: =
+Serial number: =
+EcoFlow app: the station, then Settings, About (STREAM serial numbers start with BK) =
+Server: =
+Automatic =
+Europe (api-e.ecoflow.com) =
+Other regions (api.ecoflow.com) =
+Write a diagnostic log =
+The password and Secret Key are stored encrypted (Windows DPAPI) and sent only to EcoFlow. Leave all fields empty to turn EcoFlow off. =
+Fill in every field for the chosen way to connect, or leave all fields empty. =
+Connecting to EcoFlow... =

@@ -210,3 +210,24 @@ BatteryHub could not reopen. Please start it manually or repair the installation
 BatteryHub is up to date. = BatteryHub оновлено до останньої версії.
 BatteryHub update = Оновлення BatteryHub
 BatteryHub will close briefly while the update is installed. = BatteryHub ненадовго закриється під час встановлення оновлення.
+
+# EcoFlow station (cloud)
+EcoFlow station... = Станція EcoFlow...
+EcoFlow station = Станція EcoFlow
+Connect with: = Спосіб підключення:
+EcoFlow app account (e-mail and password) = Акаунт застосунку EcoFlow (e-mail і пароль)
+Developer keys (developer.ecoflow.com) = Ключі розробника (developer.ecoflow.com)
+E-mail: = E-mail:
+Password: = Пароль:
+Access Key: = Access Key:
+Secret Key: = Secret Key:
+Serial number: = Серійний номер:
+EcoFlow app: the station, then Settings, About (STREAM serial numbers start with BK) = Застосунок EcoFlow: станція → Налаштування → Про пристрій (серійні номери STREAM починаються з BK)
+Server: = Сервер:
+Automatic = Автоматично
+Europe (api-e.ecoflow.com) = Європа (api-e.ecoflow.com)
+Other regions (api.ecoflow.com) = Інші регіони (api.ecoflow.com)
+Write a diagnostic log = Записувати журнал для діагностики
+The password and Secret Key are stored encrypted (Windows DPAPI) and sent only to EcoFlow. Leave all fields empty to turn EcoFlow off. = Пароль і Secret Key зберігаються зашифрованими (Windows DPAPI) і надсилаються лише до EcoFlow. Залиште всі поля порожніми, щоб вимкнути EcoFlow.
+Fill in every field for the chosen way to connect, or leave all fields empty. = Заповніть усі поля для обраного способу підключення або залиште всі поля порожніми.
+Connecting to EcoFlow... = Підключення до EcoFlow...

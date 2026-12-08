@@ -39,6 +39,6 @@ cl.exe /nologo /std:c++17 /permissive- /O2 /EHsc /utf-8 /W3 /MT ^
 link.exe /nologo /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup /OPT:REF ^
     build_msvc\*.obj build_msvc\app.res ^
     hid.lib setupapi.lib cfgmgr32.lib ole32.lib oleaut32.lib comctl32.lib gdi32.lib user32.lib shell32.lib advapi32.lib ^
-    runtimeobject.lib ws2_32.lib winhttp.lib bcrypt.lib version.lib bluetoothapis.lib d3d11.lib dxgi.lib d2d1.lib dcomp.lib dwmapi.lib ^
+    runtimeobject.lib ws2_32.lib winhttp.lib bcrypt.lib secur32.lib crypt32.lib version.lib bluetoothapis.lib d3d11.lib dxgi.lib d2d1.lib dcomp.lib dwmapi.lib ^
     /OUT:BatteryHub.exe || exit /b 1
 echo Built BatteryHub.exe with MSVC

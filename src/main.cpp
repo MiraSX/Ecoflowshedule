@@ -40,6 +40,8 @@
 #include "memory_trim.h"
 #include "report.h"
 #include "rename_dialog.h"
+#include "ecoflow_dialog.h"
+#include "drivers/ecoflow.h"
 #include "offset_dialog.h"
 #include "widget.h"
 #include "app_version.h"
@@ -71,6 +73,7 @@ enum MenuId : UINT {
     ID_BRAND_COLORS, ID_SHOW_DISCONNECTED, ID_RECORD_HISTORY, ID_DIM_SLEEPING,
     ID_TRAY_WHEN_EMPTY, ID_MAKE_ROOM, ID_FAR_LEFT, ID_PERCENT_SIGN, ID_BEFORE_APPS, ID_CONNECTION_ICONS, ID_KEEP_MOUSE_LAST_KNOWN, ID_SHORT_RUNTIME_ALERT, ID_HOVER_CHART, ID_ANIMATE_CHARGING, ID_TRACK_SINCE, ID_TRACK_AWAKE, ID_TRACK_EMPTY, ID_RUNTIME_WIDGET, ID_MODE_MYFINDER, ID_CHARGED_ALERT, ID_TIERED_ALERTS, ID_DASHBOARD,
     ID_CLEAR_ALL_HISTORY, ID_RESET_ALERT_OVERRIDES,  // "Default battery alert" and "Clear all battery history"
+    ID_ECOFLOW,  // "EcoFlow station..."
     ID_PLACE_AUTO, ID_PLACE_TOP, ID_PLACE_TRAY, ID_PLACE_BOTTOM,  // "Position on a vertical taskbar"
     ID_STYLE_ICON, ID_STYLE_COMPACT_PERCENT, ID_STYLE_COMPACT_BAR, ID_STYLE_RING, ID_STYLE_TRAY_ICON, ID_STYLE_TRAY_PERCENT,  // "Battery style"
     ID_POSITION_FIRST = 700,  // "Position on the taskbar": ID_POSITION_FIRST + 0..5, then the custom value
@@ -1810,6 +1813,7 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     AppendMenuW(m, MF_STRING, ID_DASHBOARD, T(L"Device dashboard..."));
     AppendMenuW(m, MF_STRING, ID_REFRESH, T(L"Refresh now"));
     AppendMenuW(m, MF_STRING | (AutostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, T(L"Start with Windows"));
+    AppendMenuW(m, MF_STRING, ID_ECOFLOW, T(L"EcoFlow station..."));
     AppendMenuW(m, MF_STRING, ID_REPORT, T(L"Request support for a device..."));
     AppendMenuW(m, MF_STRING, ID_SUPPORT, T(L"Support the project..."));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -1823,6 +1827,7 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     AppendMenuW(m, MF_STRING, ID_EXIT, T(L"Exit"));
     icons.Set(m, ID_DASHBOARD, false, 0xF246);       // ViewDashboard
     icons.Set(m, ID_REFRESH, false, 0xE72C);         // Refresh
+    icons.Set(m, ID_ECOFLOW, false, 0xE83E);         // BatterySaver
     icons.Set(m, ID_REPORT, false, 0xE897);          // Help
     icons.Set(m, ID_SUPPORT, false, 0xEB51);         // Heart
     icons.Set(m, ID_UPDATE, false, 0xE777);          // UpdateRestore
@@ -1911,6 +1916,9 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
             SetMode(true);
             break;
         case ID_SUPPORT: ShellExecuteW(nullptr, L"open", L"https://github.com/sponsors/krisgfx9", nullptr, nullptr, SW_SHOWNORMAL); break;
+        case ID_ECOFLOW:
+            if (ShowEcoFlowSettings(g_hwnd)) PostMessageW(g_hwnd, WM_DEVICE_EVENT, 0, 3000);  // give the first login a moment
+            break;
         case ID_REPORT: report::Show(g_inst, g_hwnd); break;
         case ID_UPDATE: updates::Activate(g_hwnd); break;
         case ID_AUTO_UPDATE: updates::ToggleAutomatic(); break;
@@ -2677,6 +2685,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     RegisterClassExW(&wc);
     // A hidden top-level window (not message-only) so it receives the TaskbarCreated broadcast.
     g_hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, kAppName, WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, inst, nullptr);
+    // EcoFlow readings arrive on their own thread; poll soon after the level or charging state changes.
+    ecoflow::SetChangeCallback([] { PostMessageW(g_hwnd, WM_DEVICE_EVENT, 0, 500); });
     if (!g_hwnd) return 1;
 
     DEV_BROADCAST_DEVICEINTERFACE_W filter{ sizeof(filter) };
