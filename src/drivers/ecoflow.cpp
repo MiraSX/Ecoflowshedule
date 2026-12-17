@@ -1,18 +1,20 @@
-// EcoFlow power stations, read from the EcoFlow cloud (the station only talks to EcoFlow's
-// servers; STREAM Pro / Ultra / AC have no local API, only STREAM 5000 has Modbus TCP).
+// EcoFlow power stations and home batteries (STREAM, DELTA, RIVER, DELTA Pro, PowerStream, WAVE,
+// Glacier, ...), read from the EcoFlow cloud: the devices only talk to EcoFlow's servers (only
+// STREAM 5000 has Modbus TCP).
 //
 // Two ways in, chosen in "EcoFlow station...":
 //  * the EcoFlow app account (e-mail + password): log in like the phone app, then receive the
-//    station's live data over MQTT. Unofficial; login, MQTT topics and the STREAM protobuf layout
-//    follow hassio-ecoflow-cloud (github.com/tolwi/hassio-ecoflow-cloud, api/private_api.py,
-//    devices/internal/stream_ac.py and proto/stream_ac.proto).
+//    station's live data over MQTT. Unofficial; login, MQTT topics, the JSON keys of the older
+//    models and the protobuf layouts of the newer ones follow hassio-ecoflow-cloud
+//    (github.com/tolwi/hassio-ecoflow-cloud, api/private_api.py, devices/internal/*.py and
+//    devices/internal/proto/*.proto); serial prefixes follow ha-ef-ble.
 //  * Developer API keys from developer.ecoflow.com: signed HTTPS GET /iot-open/sign/device/quota/all
-//    (signing as in hassio-ecoflow-cloud api/public_api.py; STREAM keys cmsBattSoc / soc /
-//    cmsChgDsgState as used there and in evcc's ecoflow-stream template).
+//    (signing and quota keys as in hassio-ecoflow-cloud api/public_api.py and devices/public/*.py).
 // Read-only: the driver never sends a command that changes anything on the station; the only
-// request is "latestQuotas" (send me the current values).
+// requests are "send me the current values" (JSON latestQuotas and the empty protobuf header).
 #include "ecoflow.h"
 
+#include <algorithm>
 #include <cmath>
 #include <ctime>
 #include <memory>
@@ -76,9 +78,9 @@ void OnWorkerChange() {
         std::lock_guard<std::mutex> g(g_lock);
         if (!g_worker) return;
         s = g_worker->Status();
-        if (s.percent == g_lastPercent && s.chargeState == g_lastState) return;
+        if (s.percent == g_lastPercent && s.ChargeState() == g_lastState) return;
         g_lastPercent = s.percent;
-        g_lastState = s.chargeState;
+        g_lastState = s.ChargeState();
         cb = g_callback;
     }
     if (cb) cb();
@@ -98,9 +100,8 @@ void OnWorkerChange() {
 }
 
 std::wstring ModelName(const std::string& serial) {
-    // Serial prefixes as seen in hassio-ecoflow-cloud: BK = STREAM series (AC / Pro / Ultra).
-    if (serial.rfind("BK", 0) == 0) return L"EcoFlow STREAM";
-    return L"EcoFlow";
+    std::string model = ecoflow::ModelFromSerial(serial);
+    return model.empty() ? L"EcoFlow" : L"EcoFlow " + ecoflow::Utf8ToWide(model);
 }
 
 std::wstring Minutes(int m) {
@@ -204,8 +205,12 @@ void PollEcoFlow(PollContext& ctx) {
         std::wstring detail;
         if (s.hasWatts && std::fabs(s.batteryWatts) >= 1)
             detail = L"Battery " + std::to_wstring((int)std::lround(std::fabs(s.batteryWatts))) + L" W";
-        if (s.remainMinutes >= 0)
-            detail += (detail.empty() ? L"" : L", ") + std::wstring(s.Charging() ? L"full in " : L"empty in ") + Minutes(s.remainMinutes);
+        else if (s.inWatts >= 1 || s.outWatts >= 1)
+            detail = L"In " + std::to_wstring((int)std::lround(std::max(0.0f, s.inWatts))) + L" W, out " +
+                     std::to_wstring((int)std::lround(std::max(0.0f, s.outWatts))) + L" W";
+        int remain = s.RemainMinutes();
+        if (remain >= 0)
+            detail += (detail.empty() ? L"" : L", ") + std::wstring(s.Charging() ? L"full in " : L"empty in ") + Minutes(remain);
         d.detail = detail;
     } else if (!s.error.empty() && s.error != "Not configured") {
         d.note = ecoflow::Utf8ToWide(s.error);

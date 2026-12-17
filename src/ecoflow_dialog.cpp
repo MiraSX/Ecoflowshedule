@@ -86,7 +86,7 @@ LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 add(L"EDIT", ecoflow::Utf8ToWide(*r.value).c_str(), edit | r.extra, 140, y, 276, 25, r.id, WS_EX_CLIENTEDGE);
                 y += 32;
             }
-            add(L"STATIC", T(L"EcoFlow app: the station, then Settings, About (STREAM serial numbers start with BK)"), 0,
+            add(L"STATIC", T(L"EcoFlow app: the device, then Settings, About (e.g. BK12... STREAM Pro, R331... DELTA 2)"), 0,
                 140, y - 4, 276, 36, 0);
             y += 40;
             add(L"STATIC", T(L"Server:"), 0, 16, y + 4, 120, 20, 0);

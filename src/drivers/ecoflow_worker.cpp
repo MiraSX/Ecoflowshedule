@@ -207,7 +207,10 @@ bool EcoWorker::RunAccount(const EcoConfig &cfg, unsigned gen, std::string &err)
         bool want = refresh_.exchange(false) || lastRequest == 0 ||
                     (now - lastData > 60000 && now - lastRequest > 60000) || now - lastRequest > 600000;
         if (want) {
+            // Older models answer the JSON request, newer (protobuf) ones the empty protobuf header;
+            // each ignores the other, so both are sent.
             mqtt.Publish(getTopic, LatestQuotasPayload(999900000u + RandomU32() % 99999u));
+            mqtt.Publish(getTopic, ProtobufGetAllPayload(1 + RandomU32() % 0x7FFFFFFE));
             lastRequest = now;
         }
         std::vector<MqttClient::Message> msgs;
@@ -228,8 +231,14 @@ bool EcoWorker::RunAccount(const EcoConfig &cfg, unsigned gen, std::string &err)
                 Publish(part);
             }
         }
-        if (!gotAny && !warned && GetTickCount64() - connectedAt > 60000) {
-            SetError("Connected, but the station sends no data (wrong serial number?)");
+        if (!warned && GetTickCount64() - connectedAt > 90000) {
+            bool noLevel;
+            {
+                std::lock_guard<std::mutex> l(mu_);
+                noLevel = status_.percent < 0;
+            }
+            if (!gotAny) SetError("Connected, but the station sends no data (wrong serial number?)");
+            else if (noLevel) SetError("The device sends data, but no battery level (device without a battery?)");
             warned = true;
         }
         WaitForSingleObject(wake_, 0); // flags are read directly; just clear the event

@@ -42,9 +42,11 @@ std::string MqttClientId(const std::string &userId, const std::string &randomHex
 std::string TopicProperty(const std::string &sn);
 std::string TopicGet(const std::string &userId, const std::string &sn);
 std::string TopicGetReply(const std::string &userId, const std::string &sn);
-std::string LatestQuotasPayload(uint32_t id);
+std::string LatestQuotasPayload(uint32_t id);          // JSON models
+std::string ProtobufGetAllPayload(uint32_t seq);      // protobuf models (DELTA 3, RIVER 3, DELTA Pro 3, ...)
 
-// Decodes one MQTT message from the station (protobuf for STREAM, JSON for older models).
+// Decodes one MQTT message from the device (protobuf for STREAM / DELTA 3 / RIVER 3 / DELTA Pro 3 /
+// PowerStream and other new models, JSON for older ones).
 // Fills only what the message carries; returns true when it contained something useful.
 // When trace is given, a readable dump of the message is appended to it (for --debug logs).
 bool DecodeMqttPayload(const std::string &payload, EcoStatus &out, std::string *trace = nullptr);
@@ -56,7 +58,8 @@ std::string OpenApiSign(const std::string &secretKey, const std::string &signStr
 // Parses the body of GET /iot-open/sign/device/quota/all.
 bool ParseOpenQuota(const std::string &body, EcoStatus &out, std::string &err);
 
-// Reads the known battery keys from a flat key/value map (shared by JSON paths).
+// Reads the known battery keys of all models from a flat key/value map (shared by JSON paths).
+// Returns true when anything useful was found (the level may still be missing in a partial update).
 struct Json;
 bool StatusFromQuotaJson(const Json &params, EcoStatus &out);
 
