@@ -88,8 +88,8 @@ int main() {
     const std::uint64_t now = 1000000;
     assert(p.Due(now) && p.ManualAllowed(now));
     p.Finished(now, true);
-    assert(!p.Due(now + 30) && !p.Due(now + 86399));
-    assert(p.Due(now + 86400));
+    assert(!p.Due(now + 30) && !p.Due(now + 21599));  // checked every 6 hours
+    assert(p.Due(now + 21600));
     assert(!p.ManualAllowed(now + 59) && p.ManualAllowed(now + 60));
     updates::CheckSchedule restarted = p;
     assert(!restarted.Due(now + 100));
