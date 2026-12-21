@@ -42,6 +42,7 @@
 #include "rename_dialog.h"
 #include "ecoflow_dialog.h"
 #include "drivers/ecoflow.h"
+#include "drivers/ecoflow_net.h"
 #include "offset_dialog.h"
 #include "widget.h"
 #include "app_version.h"
@@ -73,13 +74,14 @@ enum MenuId : UINT {
     ID_BRAND_COLORS, ID_SHOW_DISCONNECTED, ID_RECORD_HISTORY, ID_DIM_SLEEPING,
     ID_TRAY_WHEN_EMPTY, ID_MAKE_ROOM, ID_FAR_LEFT, ID_PERCENT_SIGN, ID_BEFORE_APPS, ID_CONNECTION_ICONS, ID_KEEP_MOUSE_LAST_KNOWN, ID_SHORT_RUNTIME_ALERT, ID_HOVER_CHART, ID_ANIMATE_CHARGING, ID_TRACK_SINCE, ID_TRACK_AWAKE, ID_TRACK_EMPTY, ID_RUNTIME_WIDGET, ID_MODE_MYFINDER, ID_CHARGED_ALERT, ID_TIERED_ALERTS, ID_DASHBOARD,
     ID_CLEAR_ALL_HISTORY, ID_RESET_ALERT_OVERRIDES,  // "Default battery alert" and "Clear all battery history"
-    ID_ECOFLOW,  // "EcoFlow station..."
+    ID_ECOFLOW,  // "Add EcoFlow station..."
     ID_PLACE_AUTO, ID_PLACE_TOP, ID_PLACE_TRAY, ID_PLACE_BOTTOM,  // "Position on a vertical taskbar"
     ID_STYLE_ICON, ID_STYLE_COMPACT_PERCENT, ID_STYLE_COMPACT_BAR, ID_STYLE_RING, ID_STYLE_TRAY_ICON, ID_STYLE_TRAY_PERCENT,  // "Battery style"
     ID_POSITION_FIRST = 700,  // "Position on the taskbar": ID_POSITION_FIRST + 0..5, then the custom value
     ID_POLL_FIRST = 500,  // "Check battery every": ID_POLL_FIRST + 0..7
     ID_LIMIT_OFF = 600, ID_LIMIT_FIRST,  // "Notify when charged to": off, then alerts::kChargeLimits
     ID_DEFAULT_ALERT_OFF = 800, ID_DEFAULT_ALERT_FIRST,  // "Default battery alert": off, then alerts::kThresholds
+    ID_ECOFLOW_FIRST = 900,  // "EcoFlow": ID_ECOFLOW_FIRST + station index (0..63)
     ID_UPDATE = 200, ID_AUTO_UPDATE,
     ID_LANG_AUTO = 400, ID_LANG_ADD, ID_LANG_FIRST,  // "Language": ID_LANG_FIRST + 0..63
     ID_MONITOR_ALL = 300, ID_MONITOR_MAIN, ID_MONITOR_FIRST,  // "Show the widget on": ID_MONITOR_FIRST + 0..31
@@ -1521,11 +1523,9 @@ struct MenuContext {
     std::vector<std::wstring> keys;  // device index -> device key; menu id ID_DEVICE_FIRST + index * DEV_STRIDE + command
     std::vector<i18n::Language> languages;          // ID_LANG_FIRST + index
     std::vector<widget::MonitorOption> monitors;    // ID_MONITOR_FIRST + index
-    HBITMAP russianFlag = nullptr;                  // PR #1754
     MenuContext() = default;
     MenuContext(const MenuContext&) = delete;
     MenuContext& operator=(const MenuContext&) = delete;
-    ~MenuContext() { if (russianFlag) DeleteObject(russianFlag); }
 };
 
 HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
@@ -1750,7 +1750,6 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     auto& languages = ctx.languages;
     languages = i18n::Available();
     if (languages.size() > 64) languages.resize(64);
-    HBITMAP russianFlag = ctx.russianFlag = LoadBitmapW(g_inst, L"FLAG_RU");
     {
         HMENU sub = CreatePopupMenu();
         AppendMenuW(sub, MF_STRING, ID_LANG_AUTO, T(L"Automatic (Windows language)"));
@@ -1758,12 +1757,6 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
         UINT checked = ID_LANG_AUTO;
         for (UINT i = 0; i < languages.size(); i++) {
             AppendMenuW(sub, MF_STRING, ID_LANG_FIRST + i, languages[i].name.c_str());
-            if (russianFlag && _wcsicmp(languages[i].code.c_str(), L"ru") == 0) {
-                MENUITEMINFOW item{ sizeof(item) };
-                item.fMask = MIIM_BITMAP;
-                item.hbmpItem = russianFlag;
-                SetMenuItemInfoW(sub, ID_LANG_FIRST + i, FALSE, &item);
-            }
             if (!i18n::Choice().empty() && _wcsicmp(languages[i].code.c_str(), i18n::Choice().c_str()) == 0) checked = ID_LANG_FIRST + i;
         }
         CheckMenuRadioItem(sub, ID_LANG_AUTO, ID_LANG_FIRST + 63, checked, MF_BYCOMMAND);
@@ -1811,7 +1804,20 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     AppendMenuW(m, MF_STRING, ID_DASHBOARD, T(L"Device dashboard..."));
     AppendMenuW(m, MF_STRING, ID_REFRESH, T(L"Refresh now"));
     AppendMenuW(m, MF_STRING | (AutostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, T(L"Start with Windows"));
-    AppendMenuW(m, MF_STRING, ID_ECOFLOW, T(L"EcoFlow station..."));
+    {   // EcoFlow: every station (opens its settings), then a way to add one with the same account
+        HMENU sub = CreatePopupMenu();
+        auto stations = ecoflow::LoadDriverSettings().stations;
+        for (size_t i = 0; i < stations.size() && i < 64; ++i) {
+            std::string model = ecoflow::ModelFromSerial(stations[i].serial);
+            std::wstring label = (model.empty() ? std::wstring(L"EcoFlow") : ecoflow::Utf8ToWide(model)) + L"  ·  " +
+                                 ecoflow::Utf8ToWide(stations[i].serial) + L"...";
+            AppendMenuW(sub, MF_STRING, ID_ECOFLOW_FIRST + (UINT)i, label.c_str());
+        }
+        if (!stations.empty()) AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(sub, MF_STRING, ID_ECOFLOW, T(L"Add EcoFlow station..."));
+        AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, T(L"EcoFlow stations"));
+        icons.SetLast(m, 0xE83E);  // BatterySaver
+    }
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     const auto versionLabel = TF(L"Current version: {version}", { { L"version", appversion::wide } });
     AppendMenuW(m, MF_STRING | MF_GRAYED, 0, versionLabel.c_str());
@@ -1823,7 +1829,6 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     AppendMenuW(m, MF_STRING, ID_EXIT, T(L"Exit"));
     icons.Set(m, ID_DASHBOARD, false, 0xF246);       // ViewDashboard
     icons.Set(m, ID_REFRESH, false, 0xE72C);         // Refresh
-    icons.Set(m, ID_ECOFLOW, false, 0xE83E);         // BatterySaver
     icons.Set(m, ID_UPDATE, false, 0xE777);          // UpdateRestore
     icons.Set(m, ID_EXIT, false, 0xE711);            // Cancel
     return m;
@@ -1910,7 +1915,7 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
             SetMode(true);
             break;
         case ID_ECOFLOW:
-            if (ShowEcoFlowSettings(g_hwnd)) PostMessageW(g_hwnd, WM_DEVICE_EVENT, 0, 3000);  // give the first login a moment
+            if (ShowEcoFlowStation(g_hwnd, -1)) PostMessageW(g_hwnd, WM_DEVICE_EVENT, 0, 3000);  // give the first login a moment
             break;
         case ID_REPORT: report::Show(g_inst, g_hwnd); break;
         case ID_UPDATE: updates::Activate(g_hwnd); break;
@@ -1932,6 +1937,8 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
                 SetDefaultThreshold(alerts::kThresholds[cmd - ID_DEFAULT_ALERT_FIRST]);
             } else if (cmd >= ID_POLL_FIRST && cmd < ID_POLL_FIRST + ARRAYSIZE(POLL_SECONDS)) {
                 SetPollSeconds(POLL_SECONDS[cmd - ID_POLL_FIRST]);
+            } else if (cmd >= ID_ECOFLOW_FIRST && cmd < ID_ECOFLOW_FIRST + 64) {
+                if (ShowEcoFlowStation(g_hwnd, (int)(cmd - ID_ECOFLOW_FIRST))) PostMessageW(g_hwnd, WM_DEVICE_EVENT, 0, 3000);
             } else if (cmd >= ID_LANG_FIRST && cmd < ID_LANG_FIRST + languages.size()) {
                 SetLanguage(languages[cmd - ID_LANG_FIRST].code);
             } else if (cmd >= ID_MONITOR_FIRST && cmd < ID_MONITOR_FIRST + monitors.size()) {

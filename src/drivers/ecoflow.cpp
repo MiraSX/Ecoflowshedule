@@ -2,7 +2,7 @@
 // Glacier, ...), read from the EcoFlow cloud: the devices only talk to EcoFlow's servers (only
 // STREAM 5000 has Modbus TCP).
 //
-// Two ways in, chosen in "EcoFlow station...":
+// Any number of stations ("EcoFlow" in the menu), each with one of two ways in:
 //  * the EcoFlow app account (e-mail + password): log in like the phone app, then receive the
 //    station's live data over MQTT. Unofficial; login, MQTT topics, the JSON keys of the older
 //    models and the protobuf layouts of the newer ones follow hassio-ecoflow-cloud
@@ -19,6 +19,7 @@
 #include <ctime>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 #include "drivers.h"
 #include "ecoflow_net.h"
@@ -27,13 +28,7 @@
 namespace ecoflow {
 namespace {
 const wchar_t* kKey = L"Software\\WirelessBattery\\EcoFlow";
-
-std::mutex g_lock;
-std::unique_ptr<EcoWorker> g_worker;
-DriverSettings g_settings;
-bool g_loaded = false;
-void (*g_callback)() = nullptr;
-int g_lastPercent = -2, g_lastState = -2;
+const wchar_t* kStationsKey = L"Software\\WirelessBattery\\EcoFlow\\Stations";
 
 // The charging flag shown to BatteryHub changes only once the new value has held for a while.
 // Some stations report their power in several messages; a one-off "not charging" in between must not
@@ -49,7 +44,20 @@ struct ChargeDebounce {
         return shown;
     }
 };
-ChargeDebounce g_charge;
+
+// One configured station and its connection.
+struct Station {
+    EcoConfig cfg;
+    std::unique_ptr<EcoWorker> worker;
+    ChargeDebounce charge;
+    int lastPercent = -2, lastState = -2;
+};
+
+std::mutex g_lock;
+std::vector<std::unique_ptr<Station>> g_stations;  // pointers stay put while the vector changes
+DriverSettings g_settings;
+bool g_loaded = false;
+void (*g_callback)() = nullptr;
 
 std::string ReadBin(HKEY k, const wchar_t* name) {
     DWORD type = 0, size = 0;
@@ -86,33 +94,84 @@ void WriteDword(HKEY k, const wchar_t* name, DWORD v) {
     RegSetValueExW(k, name, 0, REG_DWORD, (const BYTE*)&v, sizeof v);
 }
 
+EcoConfig ReadConfig(HKEY k) {
+    EcoConfig c;
+    c.mode = ReadDword(k, L"Mode") == 1 ? EcoAuthMode::Developer : EcoAuthMode::Account;
+    c.email = ReadStr(k, L"Email");
+    c.password = DpapiUnprotect(ReadBin(k, L"Password"));
+    c.accessKey = ReadStr(k, L"AccessKey");
+    c.secretKey = DpapiUnprotect(ReadBin(k, L"SecretKey"));
+    c.serial = ReadStr(k, L"Serial");
+    c.apiHost = ReadStr(k, L"ApiHost");
+    return c;
+}
+
+void WriteConfig(HKEY k, const EcoConfig& c) {
+    WriteDword(k, L"Mode", c.mode == EcoAuthMode::Developer ? 1 : 0);
+    WriteStr(k, L"Email", c.email);
+    WriteBin(k, L"Password", DpapiProtect(c.password));
+    WriteStr(k, L"AccessKey", c.accessKey);
+    WriteBin(k, L"SecretKey", DpapiProtect(c.secretKey));
+    WriteStr(k, L"Serial", c.serial);
+    WriteStr(k, L"ApiHost", c.apiHost);
+}
+
+bool SameConfig(const EcoConfig& a, const EcoConfig& b) {
+    return a.mode == b.mode && a.email == b.email && a.password == b.password && a.accessKey == b.accessKey &&
+           a.secretKey == b.secretKey && a.serial == b.serial && a.apiHost == b.apiHost;
+}
+
 // Pokes the app when something it shows changed (not on every MQTT message).
-void OnWorkerChange() {
-    EcoStatus s;
+void OnWorkerChange(Station* station) {
     void (*cb)() = nullptr;
     {
         std::lock_guard<std::mutex> g(g_lock);
-        if (!g_worker) return;
-        s = g_worker->Status();
-        if (s.percent == g_lastPercent && s.ChargeState() == g_lastState) return;
-        g_lastPercent = s.percent;
-        g_lastState = s.ChargeState();
+        bool alive = false;
+        for (const auto& st : g_stations) alive |= st.get() == station;
+        if (!alive || !station->worker) return;
+        EcoStatus s = station->worker->Status();
+        if (s.percent == station->lastPercent && s.ChargeState() == station->lastState) return;
+        station->lastPercent = s.percent;
+        station->lastState = s.ChargeState();
         cb = g_callback;
     }
     if (cb) cb();
 }
 
-// Must hold g_lock. A worker that has to go is handed back, to be stopped after the lock is
-// released (its thread may be waiting for g_lock in OnWorkerChange).
-[[nodiscard]] std::unique_ptr<EcoWorker> ApplyLocked() {
-    if (!g_settings.eco.Complete()) return std::move(g_worker);
-    if (!g_worker) {
-        g_worker = std::make_unique<EcoWorker>();
-        g_worker->Start(OnWorkerChange);
+// Must hold g_lock. Brings the running connections in line with g_settings: unchanged stations keep
+// their connection, the rest are (re)started. Stations that have to go are handed back, to be stopped
+// after the lock is released (their threads may be waiting for g_lock in OnWorkerChange, which then
+// finds them gone from g_stations and leaves them alone).
+[[nodiscard]] std::vector<std::unique_ptr<Station>> ApplyLocked() {
+    std::vector<std::unique_ptr<Station>> next;
+    for (const auto& cfg : g_settings.stations) {
+        if (!cfg.Complete()) continue;
+        std::unique_ptr<Station> st;
+        for (auto& old : g_stations)
+            if (old && SameConfig(old->cfg, cfg)) { st = std::move(old); break; }
+        if (!st) {
+            st = std::make_unique<Station>();
+            st->cfg = cfg;
+            Station* raw = st.get();
+            st->worker = std::make_unique<EcoWorker>();
+            st->worker->Start([raw] { OnWorkerChange(raw); });
+            st->worker->SetConfig(cfg);
+        }
+        st->worker->SetLogFile(g_settings.log ? LogPath(cfg.serial) : L"");
+        next.push_back(std::move(st));
     }
-    g_worker->SetLogFile(g_settings.log ? LogPath() : L"");
-    g_worker->SetConfig(g_settings.eco);
-    return nullptr;
+    std::vector<std::unique_ptr<Station>> removed;
+    for (auto& old : g_stations)
+        if (old) removed.push_back(std::move(old));
+    g_stations = std::move(next);
+    return removed;
+}
+
+void EnsureLoadedLocked() {
+    if (g_loaded) return;
+    g_settings = LoadDriverSettings();
+    g_loaded = true;
+    (void)ApplyLocked();  // nothing to stop on the first load
 }
 
 std::wstring ModelName(const std::string& serial) {
@@ -125,55 +184,69 @@ std::wstring Minutes(int m) {
 }
 }  // namespace
 
-std::wstring LogPath() {
+std::wstring LogPath(const std::string& serial) {
     wchar_t appdata[MAX_PATH];
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", appdata, MAX_PATH);
     if (n == 0 || n >= MAX_PATH) return L"";
     std::wstring dir = std::wstring(appdata) + L"\\WirelessBattery";
     CreateDirectoryW(dir.c_str(), nullptr);
-    return dir + L"\\ecoflow.log";
+    std::wstring name;
+    for (char c : serial)
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) name += (wchar_t)c;
+    return dir + L"\\ecoflow" + (name.empty() ? L"" : L"-" + name) + L".log";
 }
 
 DriverSettings LoadDriverSettings() {
     DriverSettings s;
-    s.eco.apiHost.clear();  // automatic
     HKEY k;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kKey, 0, KEY_READ, &k) != ERROR_SUCCESS) return s;
-    s.eco.mode = ReadDword(k, L"Mode") == 1 ? EcoAuthMode::Developer : EcoAuthMode::Account;
-    s.eco.email = ReadStr(k, L"Email");
-    s.eco.password = DpapiUnprotect(ReadBin(k, L"Password"));
-    s.eco.accessKey = ReadStr(k, L"AccessKey");
-    s.eco.secretKey = DpapiUnprotect(ReadBin(k, L"SecretKey"));
-    s.eco.serial = ReadStr(k, L"Serial");
-    s.eco.apiHost = ReadStr(k, L"ApiHost");
     s.log = ReadDword(k, L"Log") != 0;
+    // Versions with a single station kept it right in the EcoFlow key.
+    EcoConfig legacy = ReadConfig(k);
     RegCloseKey(k);
+    HKEY list;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kStationsKey, 0, KEY_READ, &list) == ERROR_SUCCESS) {
+        for (int i = 0; i < 64; ++i) {
+            HKEY one;
+            if (RegOpenKeyExW(list, std::to_wstring(i).c_str(), 0, KEY_READ, &one) != ERROR_SUCCESS) break;
+            EcoConfig c = ReadConfig(one);
+            RegCloseKey(one);
+            if (!c.serial.empty()) s.stations.push_back(c);
+        }
+        RegCloseKey(list);
+    } else if (!legacy.serial.empty()) {
+        s.stations.push_back(legacy);
+    }
     return s;
 }
 
 void SaveDriverSettings(const DriverSettings& s) {
     HKEY k;
     if (RegCreateKeyExW(HKEY_CURRENT_USER, kKey, 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr) == ERROR_SUCCESS) {
-        WriteDword(k, L"Mode", s.eco.mode == EcoAuthMode::Developer ? 1 : 0);
-        WriteStr(k, L"Email", s.eco.email);
-        WriteBin(k, L"Password", DpapiProtect(s.eco.password));
-        WriteStr(k, L"AccessKey", s.eco.accessKey);
-        WriteBin(k, L"SecretKey", DpapiProtect(s.eco.secretKey));
-        WriteStr(k, L"Serial", s.eco.serial);
-        WriteStr(k, L"ApiHost", s.eco.apiHost);
         WriteDword(k, L"Log", s.log ? 1 : 0);
+        // The single-station values are now under Stations\0.
+        for (const wchar_t* name : { L"Mode", L"Email", L"Password", L"AccessKey", L"SecretKey", L"Serial", L"ApiHost" })
+            RegDeleteValueW(k, name);
         RegCloseKey(k);
     }
-    std::unique_ptr<EcoWorker> old;
+    RegDeleteTreeW(HKEY_CURRENT_USER, kStationsKey);
+    for (size_t i = 0; i < s.stations.size(); ++i) {
+        std::wstring path = std::wstring(kStationsKey) + L"\\" + std::to_wstring(i);
+        HKEY one;
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &one, nullptr) != ERROR_SUCCESS)
+            continue;
+        WriteConfig(one, s.stations[i]);
+        RegCloseKey(one);
+    }
+    std::vector<std::unique_ptr<Station>> removed;
     {
         std::lock_guard<std::mutex> g(g_lock);
         g_settings = s;
         g_loaded = true;
-        g_lastPercent = g_lastState = -2;
-        g_charge = ChargeDebounce();
-        old = ApplyLocked();
+        removed = ApplyLocked();
     }
-    if (old) old->Stop();
+    for (auto& st : removed)
+        if (st->worker) st->worker->Stop();  // joins the thread; the Station is freed only afterwards
 }
 
 void SetChangeCallback(void (*callback)()) {
@@ -182,59 +255,64 @@ void SetChangeCallback(void (*callback)()) {
 }
 
 void Shutdown() {
-    std::unique_ptr<EcoWorker> w;
+    std::vector<std::unique_ptr<Station>> stop;
     {
         std::lock_guard<std::mutex> g(g_lock);
-        w = std::move(g_worker);
+        stop = std::move(g_stations);
+        g_stations.clear();
     }
-    if (w) w->Stop();
+    for (auto& st : stop)
+        if (st && st->worker) st->worker->Stop();
 }
 
 }  // namespace ecoflow
 
 void PollEcoFlow(PollContext& ctx) {
     using namespace ecoflow;
-    EcoStatus s;
-    std::string serial;
-    bool charging = false;
+    struct Reading { EcoStatus s; std::string serial; bool charging = false; };
+    std::vector<Reading> readings;
     {
         std::lock_guard<std::mutex> g(g_lock);
-        if (!g_loaded) {
-            g_settings = LoadDriverSettings();
-            g_loaded = true;
-            (void)ApplyLocked();  // nothing to stop on the first load
+        EnsureLoadedLocked();
+        for (auto& st : g_stations) {
+            if (!st || !st->worker) continue;
+            Reading r;
+            r.s = st->worker->Status();
+            r.serial = st->cfg.serial;
+            if (r.s.percent >= 0) r.charging = st->charge.Update(r.s.Charging(), time(nullptr));
+            readings.push_back(r);
         }
-        if (!g_worker) return;  // not configured
-        s = g_worker->Status();
-        serial = g_settings.eco.serial;
-        if (s.percent >= 0) charging = g_charge.Update(s.Charging(), time(nullptr));
     }
-    DeviceStatus d;
-    d.key = L"ecoflow:" + ecoflow::Utf8ToWide(serial);
-    d.name = ModelName(serial);
-    d.via = L"EcoFlow cloud";
-    d.kind = DeviceKind::Other;
-    d.graceSec = 15 * 60;  // keep the last level through a cloud hiccup
-    // A reading older than 30 minutes is not shown as current; the app keeps the last known one.
-    bool fresh = s.updatedUnix && time(nullptr) - s.updatedUnix < 30 * 60;
-    if (s.percent >= 0 && fresh) {
-        d.percent = s.percent;
-        d.charging = charging;
-        d.full = charging && s.percent >= 100;
-        std::wstring detail;
-        if (s.hasWatts && std::fabs(s.batteryWatts) >= 1)
-            detail = L"Battery " + std::to_wstring((int)std::lround(std::fabs(s.batteryWatts))) + L" W";
-        else if (s.inWatts >= 1 || s.outWatts >= 1)
-            detail = L"In " + std::to_wstring((int)std::lround(std::max(0.0f, s.inWatts))) + L" W, out " +
-                     std::to_wstring((int)std::lround(std::max(0.0f, s.outWatts))) + L" W";
-        int remain = s.ChargeState() == (charging ? 2 : 1) ? s.RemainMinutes() : -1;
-        if (remain >= 0)
-            detail += (detail.empty() ? L"" : L", ") + std::wstring(charging ? L"full in " : L"empty in ") + Minutes(remain);
-        d.detail = detail;
-    } else if (!s.error.empty() && s.error != "Not configured") {
-        d.note = ecoflow::Utf8ToWide(s.error);
-    } else if (s.percent < 0) {
-        d.note = L"Connecting to EcoFlow...";
+    for (const auto& r : readings) {
+        const EcoStatus& s = r.s;
+        const bool charging = r.charging;
+        DeviceStatus d;
+        d.key = L"ecoflow:" + ecoflow::Utf8ToWide(r.serial);
+        d.name = ModelName(r.serial);
+        d.via = L"EcoFlow cloud";
+        d.kind = DeviceKind::Other;
+        d.graceSec = 15 * 60;  // keep the last level through a cloud hiccup
+        // A reading older than 30 minutes is not shown as current; the app keeps the last known one.
+        bool fresh = s.updatedUnix && time(nullptr) - s.updatedUnix < 30 * 60;
+        if (s.percent >= 0 && fresh) {
+            d.percent = s.percent;
+            d.charging = charging;
+            d.full = charging && s.percent >= 100;
+            std::wstring detail;
+            if (s.hasWatts && std::fabs(s.batteryWatts) >= 1)
+                detail = L"Battery " + std::to_wstring((int)std::lround(std::fabs(s.batteryWatts))) + L" W";
+            else if (s.inWatts >= 1 || s.outWatts >= 1)
+                detail = L"In " + std::to_wstring((int)std::lround(std::max(0.0f, s.inWatts))) + L" W, out " +
+                         std::to_wstring((int)std::lround(std::max(0.0f, s.outWatts))) + L" W";
+            int remain = s.ChargeState() == (charging ? 2 : 1) ? s.RemainMinutes() : -1;
+            if (remain >= 0)
+                detail += (detail.empty() ? L"" : L", ") + std::wstring(charging ? L"full in " : L"empty in ") + Minutes(remain);
+            d.detail = detail;
+        } else if (!s.error.empty() && s.error != "Not configured") {
+            d.note = ecoflow::Utf8ToWide(s.error);
+        } else if (s.percent < 0) {
+            d.note = L"Connecting to EcoFlow...";
+        }
+        ctx.out.push_back(d);
     }
-    ctx.out.push_back(d);
 }
