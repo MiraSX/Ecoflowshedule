@@ -165,6 +165,33 @@ static void TestOldJsonModels() {
     CHECK(!ParseOpenQuota(R"({"code":"0","data":{"powInSumW":10}})", none, e));
 }
 
+// RIVER 2 Pro charging from solar: totals say charging, the AC-only inverter message says 0 / 0.
+// The AC figures must not overwrite the totals, or "charging" flips and low-battery alerts repeat.
+static void TestRiver2NoFlip() {
+    EcoStatus st;
+    auto feed = [&](const std::string &params) {
+        EcoStatus part;
+        CHECK(DecodeMqttPayload("{\"params\":" + params + "}", part));
+        MergeStatus(st, part);
+    };
+    feed(R"({"bms_emsStatus.lcdShowSoc":8,"pd.soc":8,"pd.wattsInSum":110,"pd.wattsOutSum":4})");
+    CHECK(st.percent == 8 && st.Charging());
+    for (int i = 0; i < 5; ++i) {
+        feed(R"({"inv.inputWatts":0,"inv.outputWatts":0,"inv.cfgAcEnabled":0})");
+        CHECK(st.Charging());
+        feed(R"({"bms_bmsStatus.soc":8,"bms_bmsStatus.inWatts":0,"bms_bmsStatus.outWatts":0})");
+        CHECK(st.Charging());
+        feed(R"({"pd.wattsInSum":108,"pd.wattsOutSum":3})");
+        CHECK(st.Charging());
+    }
+    feed(R"({"pd.wattsInSum":0,"pd.wattsOutSum":40})"); // unplugged
+    CHECK(st.ChargeState() == 1);
+    // RIVER mini has only inv.* and still gets a state
+    EcoStatus mini;
+    CHECK(DecodeMqttPayload(R"({"params":{"inv.soc":30,"inv.inputWatts":0,"inv.outputWatts":60}})", mini));
+    CHECK(mini.ChargeState() == 1);
+}
+
 static void TestModels() {
     CHECK(ModelFromSerial("BK12ZEB4ABCDEF01") == "STREAM Pro");
     CHECK(ModelFromSerial("BK11ZEB4ABCDEF01") == "STREAM Ultra");
@@ -308,6 +335,7 @@ int main() {
     TestNewGenProto();
     TestOldJsonModels();
     TestModels();
+    TestRiver2NoFlip();
     if (failures) { printf("%d check(s) failed\n", failures); return 1; }
     printf("all tests passed\n");
     return 0;

@@ -14,6 +14,7 @@ struct EcoStatus {
     int stateRaw = -1;         // as reported: 0 idle, 1 discharging, 2 charging, -1 not reported
     float inWatts = -1;        // total input / output power, -1 unknown
     float outWatts = -1;
+    int wattRank = 0;          // how complete the source of inWatts / outWatts is (all inputs > AC only)
     float batteryWatts = 0;    // battery power as the station reports it (sign not verified)
     bool hasWatts = false;
     int chgMinutes = -1;       // time to full / to empty as reported, -1 unknown, -2 "not applicable"
@@ -47,8 +48,13 @@ inline void MergeStatus(EcoStatus &into, const EcoStatus &from) {
         into.socRank = from.socRank;
     }
     if (from.stateRaw >= 0) into.stateRaw = from.stateRaw;
-    if (from.inWatts >= 0) into.inWatts = from.inWatts;
-    if (from.outWatts >= 0) into.outWatts = from.outWatts;
+    // Totals and partial figures (e.g. AC only) arrive in separate messages; mixing them would make
+    // the charging state flip back and forth, so a less complete source never overwrites a better one.
+    if ((from.inWatts >= 0 || from.outWatts >= 0) && from.wattRank >= into.wattRank) {
+        if (from.inWatts >= 0) into.inWatts = from.inWatts;
+        if (from.outWatts >= 0) into.outWatts = from.outWatts;
+        into.wattRank = from.wattRank;
+    }
     if (from.hasWatts) { into.batteryWatts = from.batteryWatts; into.hasWatts = true; }
     if (from.chgMinutes != -1) into.chgMinutes = from.chgMinutes;
     if (from.dsgMinutes != -1) into.dsgMinutes = from.dsgMinutes;

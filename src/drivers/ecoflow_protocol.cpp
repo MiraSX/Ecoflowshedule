@@ -197,17 +197,22 @@ bool StatusFromQuotaJson(const Json &p, EcoStatus &out) {
         any = true;
     }
 
-    static const struct { const char *in, *out; } wattKeys[] = {
-        {"powInSumW", "powOutSumW"}, {"pow_in_sum_w", "pow_out_sum_w"}, {"pd.wattsInSum", "pd.wattsOutSum"},
-        {"bms_bmsStatus.inWatts", "bms_bmsStatus.outWatts"}, {"inv.inputWatts", "inv.outputWatts"},
-        {"bms.inputWatts", "bms.outputWatts"},
+    // Total input / output first; the AC inverter (inv.*) and battery (bms*) figures only for models
+    // that send no totals (RIVER mini, Glacier, WAVE 2).
+    static const struct { const char *in, *out; int rank; } wattKeys[] = {
+        {"powInSumW", "powOutSumW", 3}, {"pow_in_sum_w", "pow_out_sum_w", 3}, {"pd.wattsInSum", "pd.wattsOutSum", 3},
+        {"bms_bmsStatus.inWatts", "bms_bmsStatus.outWatts", 2}, {"bms.inputWatts", "bms.outputWatts", 2},
+        {"inv.inputWatts", "inv.outputWatts", 1},
     };
     for (const auto &k : wattKeys) {
         double wi, wo;
-        bool hi = Num(p, k.in, wi), ho = Num(p, k.out, wo);
-        if (hi && wi >= 0) { out.inWatts = (float)wi; any = true; }
-        if (ho && wo >= 0) { out.outWatts = (float)wo; any = true; }
-        if (hi || ho) break;
+        bool hi = Num(p, k.in, wi) && wi >= 0, ho = Num(p, k.out, wo) && wo >= 0;
+        if (!hi && !ho) continue;
+        if (hi) out.inWatts = (float)wi;
+        if (ho) out.outWatts = (float)wo;
+        out.wattRank = k.rank;
+        any = true;
+        break;
     }
     double w;
     if (Num(p, "powGetBpCms", w)) { out.batteryWatts = (float)w; out.hasWatts = true; any = true; }
@@ -296,8 +301,8 @@ bool DecodeDisplayUpload(const std::string &pdata, EcoStatus &out) {
         if (f.wire == 5) {
             float v = f.AsFloat();
             switch (f.num) {
-            case 3: if (std::isfinite(v) && v >= 0 && v < 1e6f) { out.inWatts = v; any = true; } break;
-            case 4: if (std::isfinite(v) && v >= 0 && v < 1e6f) { out.outWatts = v; any = true; } break;
+            case 3: if (std::isfinite(v) && v >= 0 && v < 1e6f) { out.inWatts = v; out.wattRank = 3; any = true; } break;
+            case 4: if (std::isfinite(v) && v >= 0 && v < 1e6f) { out.outWatts = v; out.wattRank = 3; any = true; } break;
             case 242: if (SocOk(v)) bms = v; break;
             case 262: if (SocOk(v)) cms = v; break;
             }

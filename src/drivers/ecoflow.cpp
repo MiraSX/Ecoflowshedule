@@ -35,6 +35,22 @@ bool g_loaded = false;
 void (*g_callback)() = nullptr;
 int g_lastPercent = -2, g_lastState = -2;
 
+// The charging flag shown to BatteryHub changes only once the new value has held for a while.
+// Some stations report their power in several messages; a one-off "not charging" in between must not
+// re-arm the low-battery alert (it fires again on every flip, see alerts::EvaluateLow).
+struct ChargeDebounce {
+    bool known = false, shown = false, pending = false;
+    time_t pendingSince = 0;
+    bool Update(bool now, time_t t) {
+        if (!known) { known = true; shown = now; pendingSince = 0; return shown; }
+        if (now == shown) { pendingSince = 0; return shown; }
+        if (pendingSince == 0 || pending != now) { pending = now; pendingSince = t; return shown; }
+        if (t - pendingSince >= 90) { shown = now; pendingSince = 0; }
+        return shown;
+    }
+};
+ChargeDebounce g_charge;
+
 std::string ReadBin(HKEY k, const wchar_t* name) {
     DWORD type = 0, size = 0;
     if (RegQueryValueExW(k, name, nullptr, &type, nullptr, &size) != ERROR_SUCCESS || size == 0) return "";
@@ -154,6 +170,7 @@ void SaveDriverSettings(const DriverSettings& s) {
         g_settings = s;
         g_loaded = true;
         g_lastPercent = g_lastState = -2;
+        g_charge = ChargeDebounce();
         old = ApplyLocked();
     }
     if (old) old->Stop();
@@ -179,6 +196,7 @@ void PollEcoFlow(PollContext& ctx) {
     using namespace ecoflow;
     EcoStatus s;
     std::string serial;
+    bool charging = false;
     {
         std::lock_guard<std::mutex> g(g_lock);
         if (!g_loaded) {
@@ -189,6 +207,7 @@ void PollEcoFlow(PollContext& ctx) {
         if (!g_worker) return;  // not configured
         s = g_worker->Status();
         serial = g_settings.eco.serial;
+        if (s.percent >= 0) charging = g_charge.Update(s.Charging(), time(nullptr));
     }
     DeviceStatus d;
     d.key = L"ecoflow:" + ecoflow::Utf8ToWide(serial);
@@ -200,17 +219,17 @@ void PollEcoFlow(PollContext& ctx) {
     bool fresh = s.updatedUnix && time(nullptr) - s.updatedUnix < 30 * 60;
     if (s.percent >= 0 && fresh) {
         d.percent = s.percent;
-        d.charging = s.Charging();
-        d.full = s.Charging() && s.percent >= 100;
+        d.charging = charging;
+        d.full = charging && s.percent >= 100;
         std::wstring detail;
         if (s.hasWatts && std::fabs(s.batteryWatts) >= 1)
             detail = L"Battery " + std::to_wstring((int)std::lround(std::fabs(s.batteryWatts))) + L" W";
         else if (s.inWatts >= 1 || s.outWatts >= 1)
             detail = L"In " + std::to_wstring((int)std::lround(std::max(0.0f, s.inWatts))) + L" W, out " +
                      std::to_wstring((int)std::lround(std::max(0.0f, s.outWatts))) + L" W";
-        int remain = s.RemainMinutes();
+        int remain = s.ChargeState() == (charging ? 2 : 1) ? s.RemainMinutes() : -1;
         if (remain >= 0)
-            detail += (detail.empty() ? L"" : L", ") + std::wstring(s.Charging() ? L"full in " : L"empty in ") + Minutes(remain);
+            detail += (detail.empty() ? L"" : L", ") + std::wstring(charging ? L"full in " : L"empty in ") + Minutes(remain);
         d.detail = detail;
     } else if (!s.error.empty() && s.error != "Not configured") {
         d.note = ecoflow::Utf8ToWide(s.error);
