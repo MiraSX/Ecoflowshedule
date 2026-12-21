@@ -212,7 +212,14 @@ BatteryHub update = Оновлення BatteryHub
 BatteryHub will close briefly while the update is installed. = BatteryHub ненадовго закриється під час встановлення оновлення.
 
 # EcoFlow station (cloud)
-EcoFlow station... = Станція EcoFlow...
+EcoFlow stations = Станції EcoFlow
+Add EcoFlow station... = Додати станцію EcoFlow...
+Add EcoFlow station = Додати станцію EcoFlow
+Delete station = Видалити станцію
+Delete the EcoFlow station {serial}? = Видалити станцію EcoFlow {serial}?
+This station has already been added. = Цю станцію вже додано.
+The password and Secret Key are stored encrypted (Windows DPAPI) and sent only to EcoFlow. = Пароль і Secret Key зберігаються зашифрованими (Windows DPAPI) і надсилаються лише до EcoFlow.
+Fill in every field for the chosen way to connect and the serial number. = Заповніть усі поля для обраного способу підключення та серійний номер.
 EcoFlow station = Станція EcoFlow
 Connect with: = Спосіб підключення:
 EcoFlow app account (e-mail and password) = Акаунт застосунку EcoFlow (e-mail і пароль)
@@ -228,6 +235,4 @@ Automatic = Автоматично
 Europe (api-e.ecoflow.com) = Європа (api-e.ecoflow.com)
 Other regions (api.ecoflow.com) = Інші регіони (api.ecoflow.com)
 Write a diagnostic log = Записувати журнал для діагностики
-The password and Secret Key are stored encrypted (Windows DPAPI) and sent only to EcoFlow. Leave all fields empty to turn EcoFlow off. = Пароль і Secret Key зберігаються зашифрованими (Windows DPAPI) і надсилаються лише до EcoFlow. Залиште всі поля порожніми, щоб вимкнути EcoFlow.
-Fill in every field for the chosen way to connect, or leave all fields empty. = Заповніть усі поля для обраного способу підключення або залиште всі поля порожніми.
 Connecting to EcoFlow... = Підключення до EcoFlow...

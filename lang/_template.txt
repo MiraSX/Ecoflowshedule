@@ -331,7 +331,14 @@ Battery health unavailable =
 ~{days} days =
 
 # EcoFlow station (cloud)
-EcoFlow station... =
+EcoFlow stations =
+Add EcoFlow station... =
+Add EcoFlow station =
+Delete station =
+Delete the EcoFlow station {serial}? =
+This station has already been added. =
+The password and Secret Key are stored encrypted (Windows DPAPI) and sent only to EcoFlow. =
+Fill in every field for the chosen way to connect and the serial number. =
 EcoFlow station =
 Connect with: =
 EcoFlow app account (e-mail and password) =
@@ -347,6 +354,4 @@ Automatic =
 Europe (api-e.ecoflow.com) =
 Other regions (api.ecoflow.com) =
 Write a diagnostic log =
-The password and Secret Key are stored encrypted (Windows DPAPI) and sent only to EcoFlow. Leave all fields empty to turn EcoFlow off. =
-Fill in every field for the chosen way to connect, or leave all fields empty. =
 Connecting to EcoFlow... =

@@ -31,16 +31,16 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
-; English, or Simplified Chinese on a Chinese Windows (PR #43); no language prompt.
+; English, or Ukrainian on a Ukrainian Windows; no language prompt.
 ShowLanguageDialog=auto
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "chinesesimp"; MessagesFile: "Languages\ChineseSimplified.isl"
+Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 
 [CustomMessages]
 english.AutostartTask=Start BatteryHub when I sign in to Windows
-chinesesimp.AutostartTask=登录 Windows 时启动 BatteryHub
+ukrainian.AutostartTask=Запускати BatteryHub під час входу у Windows
 
 [Tasks]
 Name: "autostart"; Description: "{cm:AutostartTask}"
