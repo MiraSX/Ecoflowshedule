@@ -7,7 +7,7 @@
 #include <vector>
 
 static_assert(!WB_OFFICIAL_RELEASE || updates::ReleaseKeys[0][0] != '\0',
-              "Official builds need a release public key: run scripts/new-release-key.ps1");
+              "Official builds need a release public key: set the UPDATE_SIGNING_KEY secret (docs/UPDATES.md)");
 
 namespace updates {
 namespace {

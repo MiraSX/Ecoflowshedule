@@ -1,18 +1,29 @@
 name: build
 
+# Every push to main builds BatteryHub, and when the UPDATE_SIGNING_KEY secret is set, publishes it
+# as release v1.2.<run number> with a signed SHA256SUMS.txt. Installed copies check this repository's
+# latest release every 6 hours and offer to install it (src/update_core.h, src/update_win.cpp).
+# Pull requests only build and test. Setup: docs/UPDATES.md.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 
 # Read-only by default: builds of pull requests cannot change the repository or releases.
 permissions:
   contents: read
 
+# One release at a time, in push order.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       # Actions are pinned to exact commits so a moved tag cannot swap in different code.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -22,18 +33,46 @@ jobs:
           msystem: MINGW64
           install: mingw-w64-x86_64-gcc make
 
+      # The public half of the signing key is built into the app, so only updates signed with
+      # UPDATE_SIGNING_KEY are ever installed. The secret is not passed to pull request builds.
       - name: Select version and update channel
+        id: version
         shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ github.event_name == 'push' && secrets.UPDATE_SIGNING_KEY || '' }}
         run: |
           $version = '0.0.0'
           $channel = 'dev'
-          if ($env:GITHUB_REF -like 'refs/tags/v*') {
-            $version = $env:GITHUB_REF_NAME.Substring(1)
-            if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Unsupported release tag' }
-            if ($env:GITHUB_REPOSITORY -eq 'krisgfx9/Wireless-Device-Battery-Monitor') { $channel = 'stable' }
+          $release = 'false'
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') {
+            if ($env:UPDATE_SIGNING_KEY) {
+              $blob = [Convert]::FromBase64String($env:UPDATE_SIGNING_KEY.Trim())
+              # BCRYPT_ECCPRIVATE_BLOB for P-256: 'ECS2', key size 32, X, Y, d.
+              if ($blob.Length -ne 104 -or [Text.Encoding]::ASCII.GetString($blob, 0, 4) -ne 'ECS2' -or
+                  [BitConverter]::ToInt32($blob, 4) -ne 32) {
+                throw 'UPDATE_SIGNING_KEY is not a key made by scripts/new-update-key.ps1'
+              }
+              $public = New-Object byte[] 72   # BCRYPT_ECCPUBLIC_BLOB: 'ECS1', 32, X, Y
+              [Text.Encoding]::ASCII.GetBytes('ECS1').CopyTo($public, 0)
+              [BitConverter]::GetBytes([int]32).CopyTo($public, 4)
+              [Array]::Copy($blob, 8, $public, 8, 64)
+              [Array]::Clear($blob, 0, $blob.Length)
+              $key = [Convert]::ToBase64String($public)
+              $header = "#pragma once`n// Written by .github/workflows/build.yml from the UPDATE_SIGNING_KEY secret.`n" +
+                        "namespace updates {`ninline constexpr const char* ReleaseKeys[] = {`n    `"$key`",`n};`n}`n"
+              [IO.File]::WriteAllText('src/update_public_key.h', $header, (New-Object Text.UTF8Encoding($false)))
+              Write-Host "Release key: $key"
+              $version = "1.2.$env:GITHUB_RUN_NUMBER"
+              $channel = 'stable'
+              $release = 'true'
+            } else {
+              Write-Host '::warning::No UPDATE_SIGNING_KEY secret, so no release is published. See docs/UPDATES.md.'
+            }
           }
           "WB_VERSION=$version" >> $env:GITHUB_ENV
           "WB_CHANNEL=$channel" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "release=$release" >> $env:GITHUB_OUTPUT
 
       - name: Build BatteryHub.exe
         shell: msys2 {0}
@@ -63,32 +102,33 @@ jobs:
           name: BatteryHub
           path: dist/*
 
-  # Only this job can publish, and only for version tags pushed by the maintainer.
+  # Only this job can publish: pushes to main, with the signing key configured.
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: read  # the Discord announcement reads merged PR titles
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: BatteryHub
           path: dist
+
+      - name: Sign SHA256SUMS.txt
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet 'cryptography>=42,<46'
+          "$RUNNER_TEMP/venv/bin/python" scripts/sign-update.py dist/SHA256SUMS.txt dist/SHA256SUMS.txt.sig
+
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
+          tag_name: v${{ needs.build.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: BatteryHub ${{ needs.build.outputs.version }}
+          generate_release_notes: true
           files: dist/*
-
-      # Announce the release on Discord: first what changed, then the newly supported devices.
-      # The webhook lives in the DISCORD_WEBHOOK repository secret, never in the code. A failed post
-      # does not fail the release.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - name: Announce on Discord
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/discord-release.py --tag "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"

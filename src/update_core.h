@@ -4,7 +4,9 @@
 
 namespace updates {
 constexpr std::uint64_t MaxDownloadBytes = 100ULL * 1024 * 1024;
-constexpr const char* Repository = "krisgfx9/Wireless-Device-Battery-Monitor";
+// Releases of this fork are published by .github/workflows/build.yml on every push to main.
+constexpr const char* Repository = "MiraSX/Ecoflowshedule";
+constexpr const wchar_t* LatestReleaseApiPath = L"/repos/MiraSX/Ecoflowshedule/releases/latest";
 
 struct Version {
     unsigned major = 0, minor = 0, patch = 0;

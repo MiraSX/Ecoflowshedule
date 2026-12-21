@@ -72,6 +72,14 @@ int main() {
     assert(ParseRelease(Replace(valid, "\"prerelease\":false", "\"prerelease\":true"), current, result) == ReleaseResult::NoUpdate);
     assert(ParseRelease(Replace(valid, "\"draft\":false", "\"draft\":\"false\""), current, result) == ReleaseResult::Invalid);
     assert(ParseRelease(Replace(valid, "\"draft\":false", "\"draft\":false,\"draft\":false"), current, result) == ReleaseResult::Invalid);
+    {   // GitHub may report the repository in lower case
+        std::string lower = valid;
+        std::string repo = Repository, low;
+        for (char c : repo) low += (char)((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
+        lower = Replace(lower, repo, low);
+        ReleaseInfo info;
+        assert(ParseRelease(lower, current, info) == ReleaseResult::Available && info.CanInstall());
+    }
     assert(ParseRelease(Replace(valid, "https://github.com/", "https://github.com.evil/"), current, result) == ReleaseResult::Invalid);
     assert(ParseRelease(valid + " x", current, result) == ReleaseResult::Invalid);
     for (size_t cut = 0; cut < valid.size(); ++cut)

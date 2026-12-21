@@ -40,8 +40,8 @@ int main() {
     assert(!VerifySignature(std::string(MaxSumsBytes + 1, 'a'), signature, key));
     assert(!VerifySignature(sums, std::string(MaxSignatureBytes + 1, 'A'), key));
 
-    // The release key is configured, and a signature by any other key (this test key) is not a release.
-    assert(ReleaseKeyConfigured());
+    // A signature by any other key (this test key) is not a release. The key is written by the
+    // release workflow; a local or pull-request build has none and can verify nothing.
     assert(!VerifyReleaseSignature(sums, signature));
 
     // Hash lookup in the list.

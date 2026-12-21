@@ -65,7 +65,7 @@ bool CheckSchedule::ManualAllowed(std::uint64_t now) const {
 void CheckSchedule::Finished(std::uint64_t now, bool success, std::uint64_t serverRetry) {
     lastAttempt = now;
     retryAfter = serverRetry > now ? serverRetry : 0;
-    nextAutomatic = now + (success ? 24 * 60 * 60 : 60 * 60);
+    nextAutomatic = now + (success ? 6 * 60 * 60 : 60 * 60);
     if (retryAfter > nextAutomatic) nextAutomatic = retryAfter;
 }
 
@@ -230,6 +230,21 @@ bool AssetSize(const Json& value, std::uint64_t& out) {
 }
 }
 
+namespace {
+// GitHub may spell the owner or repository with other letter case than Repository; URLs are
+// otherwise compared exactly.
+bool SameUrl(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        char x = a[i], y = b[i];
+        if (x >= 'A' && x <= 'Z') x = (char)(x - 'A' + 'a');
+        if (y >= 'A' && y <= 'Z') y = (char)(y - 'A' + 'a');
+        if (x != y) return false;
+    }
+    return true;
+}
+}
+
 ReleaseResult ParseRelease(const std::string& json, const Version& current, ReleaseInfo& out) {
     out = {};
     Json root;
@@ -242,7 +257,8 @@ ReleaseResult ParseRelease(const std::string& json, const Version& current, Rele
     if (!tag || !draft || !pre || !page || !assets || !ParseVersion(tag->text, out.version)) return ReleaseResult::Invalid;
     out.tag = tag->text;
     out.page = std::string("https://github.com/") + Repository + "/releases/tag/" + out.tag;
-    if (out.page != page->text) { out = {}; return ReleaseResult::Invalid; }
+    if (!SameUrl(out.page, page->text)) { out = {}; return ReleaseResult::Invalid; }
+    out.page = page->text;
     if (draft->boolean || pre->boolean || !Newer(out.version, current)) { out = {}; return ReleaseResult::NoUpdate; }
     std::string name = "BatteryHub-Setup-" + VersionText(out.version) + ".exe";
     std::string base = std::string("https://github.com/") + Repository + "/releases/download/" + out.tag + "/";
@@ -259,7 +275,7 @@ ReleaseResult ParseRelease(const std::string& json, const Version& current, Rele
             const Json* url = asset.Get("browser_download_url", Json::String);
             const Json* size = asset.Get("size", Json::Number);
             std::uint64_t bytes = 0;
-            if (state && state->text == "uploaded" && url && url->text == base + file && size && AssetSize(*size, bytes) &&
+            if (state && state->text == "uploaded" && url && SameUrl(url->text, base + file) && size && AssetSize(*size, bytes) &&
                 bytes <= (signature ? 1024u : 64u * 1024)) {
                 (signature ? out.signatureUrl : out.sumsUrl) = url->text;
                 (signature ? out.signatureSize : out.sumsSize) = bytes;
@@ -274,7 +290,7 @@ ReleaseResult ParseRelease(const std::string& json, const Version& current, Rele
         std::string expected = std::string("https://github.com/") + Repository + "/releases/download/" + out.tag + "/" + name;
         std::string hash;
         std::uint64_t bytes = 0;
-        if (state && state->text == "uploaded" && url && url->text == expected &&
+        if (state && state->text == "uploaded" && url && SameUrl(url->text, expected) &&
             digest && ValidDigest(digest->text, hash) && size && AssetSize(*size, bytes)) {
             out.download = url->text;
             out.sha256 = hash;

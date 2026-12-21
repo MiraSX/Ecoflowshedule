@@ -121,7 +121,7 @@ Result FetchRelease() {
     }
     HINTERNET connection = WinHttpConnect(session, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
     HINTERNET req = connection ? WinHttpOpenRequest(connection, L"GET",
-        L"/repos/krisgfx9/Wireless-Device-Battery-Monitor/releases/latest", nullptr,
+        LatestReleaseApiPath, nullptr,
         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
     DWORD redirect = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
     bool configured = req && WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &redirect, sizeof(redirect));
@@ -269,6 +269,18 @@ void Tick(HWND owner) {
         SaveSchedule();
         lastError = completed.error;
         if (completed.success) { known = completed.release; SaveKnown(); }
+        // An automatic check that finds an installable new version offers it once per version.
+        if (!manual && completed.success && !known.tag.empty() && known.CanInstall()) {
+            auto tag = Widen(known.tag);
+            wchar_t prompted[64]{};
+            DWORD size = sizeof(prompted);
+            if (RegGetValueW(HKEY_CURRENT_USER, Cache, L"PromptedVersion", RRF_RT_REG_SZ, nullptr, prompted, &size) != ERROR_SUCCESS ||
+                tag != prompted) {
+                RegSetKeyValueW(HKEY_CURRENT_USER, Cache, L"PromptedVersion", REG_SZ, tag.c_str(),
+                                (DWORD)((tag.size() + 1) * sizeof(wchar_t)));
+                ShowAvailable(owner);
+            }
+        }
         if (manual) {
             manual = false;
             if (!completed.success) ShowMessage(owner, lastError.c_str());
@@ -558,7 +570,7 @@ void ShowAvailable(HWND owner) {
     config.pszContent = content.c_str();
     config.pButtons = installed.valid ? buttons : buttons + 1;
     config.cButtons = installed.valid ? 3 : 2;
-    config.nDefaultButton = IDCANCEL;
+    config.nDefaultButton = installed.valid ? 100 : IDCANCEL;
     int clicked = IDCANCEL;
     dialogOpen = true;
     HRESULT status = TaskDialogIndirect(&config, &clicked, nullptr, nullptr);
