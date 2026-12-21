@@ -1,12 +1,6 @@
 # BatteryHub
 
-*Formerly **Wireless Battery**. Version 1.1.0 renamed the app; an update keeps your settings, startup choice and battery history.*
-
-[![Join our Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/ZgDDUPP8ye)
-[![Star on GitHub](https://img.shields.io/github/stars/krisgfx9/Wireless-Device-Battery-Monitor?style=flat&logo=github&label=Star)](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)
-[![Share on Reddit](https://img.shields.io/badge/Reddit-Share-FF4500?logo=reddit&logoColor=white)](https://www.reddit.com/submit?url=https%3A%2F%2Fgithub.com%2Fkrisgfx9%2FWireless-Device-Battery-Monitor&title=Wireless%20Battery%3A%20battery%20levels%20of%20your%20wireless%20devices%20on%20the%20Windows%20taskbar)
-[![Report a device](https://img.shields.io/badge/Report-a%20device-2EA44F?logo=github&logoColor=white)](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/new)
-[![Help translate](https://img.shields.io/badge/Help-translate-6F42C1?logo=googletranslate&logoColor=white)](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/pull/129)
+> This is an extended version of **[BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)** (GPL-3.0). It adds EcoFlow power stations (several at once), automatic signed updates from this repository and a Ukrainian / English interface.
 
 Battery levels of your wireless mouse, headset, keyboard and controller, right on the Windows taskbar.
 
@@ -223,7 +217,7 @@ Redragon M602-KS battery percentage was verified on the 2.4 GHz receiver (`258A:
 | **Bluetooth** | Anything that shows a battery in *Settings → Bluetooth & devices* (earbuds, headphones, BLE mice and keyboards). Google Fast Pair earbuds (Jabra Elite 8 Active tested; Pixel Buds and many Sony / JBL / Bose models) also get left, right and case levels | Windows device property; Fast Pair battery broadcasts (BLE service data `FE2C`), matched to the paired device by Bluetooth address |
 | **Generic HID** | Devices reporting the standard HID *Battery Strength* usage | HID usage page 0x06 / 0x85 |
 | **HeadsetControl** | [Every headset it supports](https://github.com/Sapd/HeadsetControl#supported-headsets) (Audeze, Jabra, Sony INZONE, newer Logitech and more) | Bundled; runs `headsetcontrol -o json` |
-| **EcoFlow** | EcoFlow power stations and home batteries (STREAM, DELTA, DELTA Pro, RIVER, PowerStream, WAVE, Glacier and others), read from the EcoFlow cloud (they have no USB or Bluetooth link to the PC). Off until set up in *EcoFlow station...* with the EcoFlow app account or [Developer API](https://developer.ecoflow.com) keys. BatteryHub hardware-untested | App account: login and MQTT like the phone app (unofficial, protocol from [hassio-ecoflow-cloud](https://github.com/tolwi/hassio-ecoflow-cloud)); Developer API: signed `quota/all`. Read-only. Password and Secret Key stored with DPAPI |
+| **EcoFlow** | EcoFlow power stations and home batteries (STREAM, DELTA, DELTA Pro, RIVER, PowerStream, WAVE, Glacier and others), read from the EcoFlow cloud (they have no USB or Bluetooth link to the PC). Off until added in *EcoFlow stations → Add EcoFlow station...* (any number of stations; a new one starts with the account of the last) with the EcoFlow app account or [Developer API](https://developer.ecoflow.com) keys. BatteryHub hardware-untested | App account: login and MQTT like the phone app (unofficial, protocol from [hassio-ecoflow-cloud](https://github.com/tolwi/hassio-ecoflow-cloud)); Developer API: signed `quota/all`. Read-only. Password and Secret Key stored with DPAPI |
 | **MAONO PD200W** | 2.4 GHz receiver (352F:040E) | Battery percentage; hardware-tested |
 
 **Tested on real hardware:**
@@ -282,17 +276,17 @@ These reports cover the listed connection modes and behaviors; battery confirmat
 - Chimera V2 (receiver `3554:F512`; battery level and charging read)
 - Machenike L7 Arctic / L7 Mix (`248A:FF4C` receiver and `248A:FF4E` cable), including charging and cable/receiver duplicate suppression. Bluetooth and low-battery/full-charge boundaries were not hardware-tested.
 - MCHOSE V9 Pro 2 (`3837:6011` dongle); battery level read, charging and sleep untested.
-- EPOMAKER EA75 on its `05AC:024F` 2.4 GHz receiver, using the existing SONiX driver from [PR #60](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/pull/60). Battery percentage, receiver reconnection and power-on recovery were verified. Charging indication and wired battery reporting are not supported by this driver; Bluetooth battery reporting was not tested. The reported percentage can jump to 100% when USB power is attached, which is not a reliable charging indicator.
+- EPOMAKER EA75 on its `05AC:024F` 2.4 GHz receiver, using the existing SONiX driver. Battery percentage, receiver reconnection and power-on recovery were verified. Charging indication and wired battery reporting are not supported by this driver; Bluetooth battery reporting was not tested. The reported percentage can jump to 100% when USB power is attached, which is not a reliable charging indicator.
 - SteelSeries Aerox 3 Wireless CS2 Dragon Lore Edition (receiver `1038:1878` and USB cable `1038:187A`), including charging, switching off (the last level stays, dimmed) and with SteelSeries GG running; GG only shows a three-step bar, which the level matched.
 - RAWM Leviathan V4 (RAWM HS Receiver `1915:2346`; battery level read, charging untested).
 
-**Hardware coverage:** Devices without recorded hardware confirmation are implemented from protocol documentation and other projects. Fantech Raigor II WG10 is still untested (it shares the tested Raigor III's `1EA7:0066` dongle and collection). If you own an untested device, please report whether it works by [opening an issue](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues).
+**Hardware coverage:** Devices without recorded hardware confirmation are implemented from protocol documentation and other projects. Fantech Raigor II WG10 is still untested (it shares the tested Raigor III's `1EA7:0066` dongle and collection). If you own an untested device, please report whether it works by [opening an issue](https://github.com/MiraSX/Ecoflowshedule/issues).
 
 ## Install
 
-[![Latest version](https://img.shields.io/github/v/release/krisgfx9/Wireless-Device-Battery-Monitor?label=latest%20version&style=for-the-badge)](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/releases/latest)
+[![Latest version](https://img.shields.io/github/v/release/MiraSX/Ecoflowshedule?label=latest%20version&style=for-the-badge)](https://github.com/MiraSX/Ecoflowshedule/releases/latest)
 
-1. Download **`BatteryHub-Setup-<version>.exe`** from the [latest release](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/releases/latest).
+1. Download **`BatteryHub-Setup-<version>.exe`** from the [latest release](https://github.com/MiraSX/Ecoflowshedule/releases/latest).
 2. Run the installer. The default per-user installation needs no administrator rights.
    **Install for all users** requires administrator permission. Windows may show a SmartScreen warning because the app is not code-signed (see below).
 3. No separate runtime is required. HeadsetControl is bundled for the headsets that use it; check your device's table entry and [Limitations](#limitations) for any setup or firmware requirements.
@@ -308,37 +302,17 @@ anywhere and run `BatteryHub.exe`.
 
 ## Updates on Windows
 
-Official stable Windows builds check the project's latest published stable release in the
-background, 30 seconds after startup and then every 24 hours while the app is running. Open the
-menu to see **Update available: vX.Y.Z...**, or choose **Check for updates...** yourself.
-Update information appears only in this menu: battery icons, percentages and tooltips stay the
-same, and automatic checks never show a notification or dialog. Turn off
-**Automatically check for updates** in the menu to disable background checks.
+Every push to `main` builds and publishes a release of this repository (`v1.2.<build number>`).
+Installed copies check the latest release 30 seconds after startup and then every 6 hours, and offer
+each new version once: **Download and install** updates the installation and reopens the app,
+**Later** keeps the current version (it stays in the menu as **Update available: vX.Y.Z...**).
+Turn off **Automatically check for updates** in the menu to disable background checks.
 
-For an installed copy, click the update entry and **Download and install**. Nothing is installed
-without that click. The app downloads the release's `SHA256SUMS.txt` and its signature, checks the
-signature against the maintainer's public key built into the app, downloads the Windows installer,
-and runs it only if its SHA-256 is the one in the signed list (and the one GitHub lists for it). It
-then updates the existing installation. Settings and startup preference are
-preserved, and the app reopens after installation. An installation for all users can ask for
-administrator permission. **Release notes** opens the official release page; **Later** keeps
-your current version. Portable copies offer the release page for downloading the ZIP manually.
-
-Checks contact GitHub's public API without an account or token. No device or battery information
-is sent. Offline failures and GitHub rate limits leave battery monitoring running; a previously
-found release stays in the menu until a successful check supersedes it or it is installed.
-Cancelling a download waits for the current network operation to finish its finite timeout.
-The installer never restarts Windows automatically.
-
-**Why updates are safe to install:** the signing key never goes to GitHub. The maintainer signs
-each release's checksum list on their own PC (see [docs/releasing.md](docs/releasing.md)), so
-even someone who took over the GitHub account or its build workflow could not publish an update
-the app would install. A release without a valid signature is shown in the menu but can only be
-downloaded by hand. The signature does not replace Windows' own SmartScreen or UAC prompts.
-
-Install the first release containing this feature manually once. Development/test builds disable
-official update checks so local changes cannot be replaced accidentally. Updates for Linux and
-automatic replacement of portable copies are deferred.
+The app installs an update only if the release's `SHA256SUMS.txt` is signed with the key from the
+repository secret `UPDATE_SIGNING_KEY` (its public half is built into the app) and the installer's
+SHA-256 matches that list. Checks contact GitHub's public API without an account; no device or
+battery information is sent. Install the first release manually once; builds made without the key
+(local builds, pull requests) do not update themselves. Setup and details: [docs/UPDATES.md](docs/UPDATES.md).
 
 ## Command line
 
@@ -477,7 +451,7 @@ The taskbar widget is a layered child window of `Shell_TrayWnd`, placed left of 
 
 ## Translations
 
-Every language is a plain UTF-8 text file in [`lang/`](lang): English on the left, the translation on the right.
+Built in: English and Ukrainian. Every language is a plain UTF-8 text file in [`lang/`](lang): English on the left, the translation on the right.
 
 ```
 @code = it
@@ -574,6 +548,8 @@ The protocols come from these projects' research:
 - [QuantumEngine](https://github.com/sidmax7/QuantumEngine): JBL Quantum 810 HIDV1 battery (GET 49) and link (GET 68) reports
 
 ## License
+
+Based on [BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) by krisgfx9 and its contributors.
 
 [GNU General Public License v3.0 or later](LICENSE). You may use, modify and redistribute this
 software, but anything you distribute that is based on it must be released under the same license,
