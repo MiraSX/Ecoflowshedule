@@ -26,7 +26,7 @@ Battery levels of your wireless mouse, headset, keyboard and controller, right o
 - **Transparent taskbar themes** (e.g. Windhawk's Taskbar Styler): turn on *Background behind taskbar text* in the menu to keep the text readable over the wallpaper.
 - **Several monitors:** the widget shows on every monitor's taskbar, next to its clock, so it stays visible while a game runs fullscreen. *Position on the taskbar → Show the widget on* in *Display settings* picks *All monitors*, *Main monitor only*, or one display (e.g. only *Display 3*).
 - **More display options:** *Battery style* in *Display settings* picks *Icon*, *Icon (compact, percentage)* (each icon over its level, to save width), *Icon (compact, bar)* (each icon over its level bar only, no number), *Ring* (the device icon inside a ring that fills with the charge), *Tray (device icon)* or *Tray (battery percentage)* (tray icons, below); every level has a thin bar under it (blue while charging, red when low); *Brand colors* shows known brands in their color (Razer green, HyperX red, ...); two devices of the same kind get a tiny caption so they can be told apart; left and right taskbars get a column of devices.
-- **Languages:** English, العربية, Deutsch, Español, فارسی, Français, עברית, 日本語, 한국어, Magyar, Polski, Português (Brasil), Русский, Svenska, Tiếng Việt, ภาษาไทย, Türkçe, Українська, 简体中文 and 繁體中文. The app follows the Windows display language; *Language* in the menu picks another one. See [Translations](#translations) to add or improve a language.
+- **Languages:** English and Українська. The app follows the Windows display language; *Language* in the menu picks another one. See [Translations](#translations) to add or improve a language.
 - **Brand colors:** devices of 15 known brands get their maker's color, with a soft glow and a thin level bar under the
   percentage: Razer green, Logitech blue, SteelSeries orange, Corsair yellow, HyperX / ROG / ZOWIE red, PlayStation,
   Xbox, Samsung, Apple, Jabra, JBL, Cooler Master, Steam and 8BitDo (purple-pink). Each color has a dark- and a light-taskbar shade. The brand
@@ -46,6 +46,15 @@ to restore the driver's name. Names are stored locally in the current user's
 Windows registry (`Software\WirelessBattery`, `DeviceAliases`), using the stable
 device key. Renaming never changes driver matching, protocol queries, or `--list` /
 `--dump` diagnostic output. No account or network access is needed.
+
+**Device pictures:** *Change picture...* in the device submenu picks another picture for a device: outlines of
+EcoFlow stations and accessories (RIVER, DELTA, DELTA Pro, DELTA Pro Ultra, STREAM, microinverter, WAVE, smart
+panel, generator), symbols for common devices, or your own PNG, JPG, ICO, BMP, GIF or WebP file. It is used on the
+taskbar, in its card, in the menu, in the dashboard and as the tray icon (*Tray (device icon)*). EcoFlow stations get the
+outline of their model on their own. Your own file is copied (at most 256 x 256) to
+`%LOCALAPPDATA%\WirelessBattery\pictures`; *Reset to original picture* removes it again.
+
+**Tour:** the first start opens a short tour of the main features. *Show the tour...* in the menu opens it again.
 
 Hover for details. Click a device for its battery history, or right-click for the menu: every device (click one to hide or show it), display mode, *Refresh now*, *Start with Windows*, and *Exit*. Levels refresh every 60 seconds (*Check battery every* in the menu changes this), and right away when a device is plugged in or the PC wakes up.
 
@@ -314,6 +323,18 @@ SHA-256 matches that list. Checks contact GitHub's public API without an account
 battery information is sent. Install the first release manually once; builds made without the key
 (local builds, pull requests) do not update themselves. Setup and details: [docs/UPDATES.md](docs/UPDATES.md).
 
+## Privacy
+
+BatteryHub has no account, ads, analytics or crash reporting, and its authors receive nothing from it.
+
+| What | Where it goes | Why |
+| :--- | :--- | :--- |
+| Settings, device names and pictures | This computer: registry `HKCU\Software\WirelessBattery` and `%LOCALAPPDATA%\WirelessBattery` | To remember your choices |
+| Battery history (up to 30 days), charging sessions, `status.json` | This computer: `%LOCALAPPDATA%\WirelessBattery` | Charts, time estimates, other status bars |
+| Update check every 6 hours and update downloads | GitHub. It sees your IP address and the app's version, as with any web request | New versions. Turn off *Automatically check for updates* to stop it |
+| EcoFlow e-mail and password (or developer keys) and the station's serial number, only if you add a station | EcoFlow's own servers, over an encrypted connection. Also stored on this computer: the password and Secret Key encrypted with Windows DPAPI, the e-mail and serial number as plain text | To read the level of your station |
+| Diagnostic log, only if you turn it on for EcoFlow | This computer. Holds serial numbers and readings, never the password or keys | To look into a problem |
+
 ## Command line
 
 ```
@@ -322,7 +343,7 @@ BatteryHub.exe --json     # print a JSON array of devices and battery levels, th
 BatteryHub.exe --text     # the taskbar text as one line ("<glyph> 80%  <glyph> 33%"), for status bars such as YASB
 BatteryHub.exe --dump     # every HID collection, HID devices that could not be opened, all USB devices (also ones
                                # without a HID interface) and Bluetooth devices; also saved to %TEMP%\BatteryHub-dump.txt
-BatteryHub.exe --report   # open the "Request support for a device" window
+BatteryHub.exe --tour     # start and show the tour of the app
 BatteryHub.exe --demo     # sample devices of every brand instead of real ones (screenshots, checking colors)
 BatteryHub.exe --quit     # close the running instance
 ```

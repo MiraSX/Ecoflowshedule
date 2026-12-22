@@ -7,7 +7,7 @@ CHANNEL  ?= dev
 CXXFLAGS ?= -std=c++17 -Os -Wall -Wno-missing-field-initializers -ffunction-sections -fdata-sections \
             -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
 LDFLAGS  ?= -municode -mwindows -static -s -Wl,--gc-sections
-LIBS     := -lhid -lsetupapi -lcfgmgr32 -lole32 -loleaut32 -lcomctl32 -lgdi32 -lruntimeobject -lws2_32 -lwinhttp -lbcrypt -lsecur32 -lcrypt32 -lversion -lbluetoothapis -ld3d11 -ldxgi -ld2d1 -ldcomp -ldwmapi
+LIBS     := -lhid -lsetupapi -lcfgmgr32 -lole32 -loleaut32 -lcomctl32 -lgdi32 -lruntimeobject -lws2_32 -lwinhttp -lbcrypt -lsecur32 -lcrypt32 -lversion -lbluetoothapis -lwindowscodecs -lmsimg32 -lcomdlg32 -ld3d11 -ldxgi -ld2d1 -ldcomp -ldwmapi
 
 SRC := $(wildcard src/*.cpp) $(wildcard src/drivers/*.cpp)
 OBJ := $(patsubst src/%.cpp,build/%.o,$(SRC)) build/app_res.o
@@ -180,6 +180,8 @@ test: test-update-core test-update-win test-update-signature
 	./build/incott_driver_test.exe
 	$(CXX) -std=c++17 -O2 -Wall tests/labels_test.cpp src/labels.cpp -o build/labels_test.exe
 	./build/labels_test.exe
+	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/device_art_test.cpp src/device_art.cpp -o build/device_art_test.exe
+	./build/device_art_test.exe
 	$(CXX) $(CXXFLAGS) tests/brands_test.cpp src/brands.cpp -o build/brands_test.exe
 	./build/brands_test.exe
 	$(CXX) $(CXXFLAGS) tests/hid_events_test.cpp src/drivers/event_decoders.cpp src/drivers/logitech_events.cpp -o build/hid_events_test.exe

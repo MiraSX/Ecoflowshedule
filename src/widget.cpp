@@ -1,4 +1,5 @@
 #include "widget.h"
+#include "pictures.h"
 
 #include <cctype>
 #include <cstdlib>
@@ -631,6 +632,7 @@ HFONT MakeFont(int px, int weight, const wchar_t* face, const wchar_t* fallback,
 struct Mask {
     int w = 0, h = 0;
     std::vector<BYTE> a;
+    std::vector<DWORD> color;  // premultiplied BGRA for the user's own pictures; empty = takes the piece's colour
 };
 
 Mask RenderMask(const std::wstring& s, HFONT font, bool darkOnLight) {
@@ -690,11 +692,22 @@ struct Canvas {
         int ob = c.b * a / 255 + db * inv / 255;
         px[y * w + x] = ((DWORD)oa << 24) | ((DWORD)orr << 16) | ((DWORD)og << 8) | (DWORD)ob;
     }
+    void BlendColor(int x, int y, DWORD c, int alpha) {  // the same for a premultiplied pixel
+        if (x < 0 || y < 0 || x >= w || y >= h || alpha <= 0) return;
+        DWORD d = px[y * w + x], out = 0;
+        int inv = 255 - (int)(c >> 24) * alpha / 255;
+        for (int s = 0; s < 32; s += 8)
+            out |= (DWORD)std::min(255, (int)((c >> s) & 255) * alpha / 255 + (int)((d >> s) & 255) * inv / 255) << s;
+        px[y * w + x] = out;
+    }
     // rowsFrom / rowsTo: only those rows of the mask (the charging fill animation draws part of an icon).
     void Draw(const Mask& m, int x, int y, Rgb c, int alpha, int rowsTo = -1, int rowsFrom = 0) {
         if (rowsTo < 0 || rowsTo > m.h) rowsTo = m.h;
         for (int j = std::max(0, rowsFrom); j < rowsTo; j++)
-            for (int i = 0; i < m.w; i++) Blend(x + i, y + j, c, m.a[j * m.w + i] * alpha / 255);
+            for (int i = 0; i < m.w; i++) {
+                if (m.color.empty()) Blend(x + i, y + j, c, m.a[j * m.w + i] * alpha / 255);
+                else BlendColor(x + i, y + j, m.color[j * m.w + i], alpha);
+            }
     }
 };
 
@@ -930,6 +943,14 @@ Mask SvgMask(const SvgPath* paths, size_t count, int size, bool mirror) {
 Mask EarbudMask(int h, bool right) { return SvgMask(kBudIcon, std::size(kBudIcon), h, right); }
 Mask CaseMask(int h) { return SvgMask(kCaseIcon, std::size(kCaseIcon), h, false); }
 
+// A device's icon: its picture in `size` pixels, else the symbol of its kind in `font`.
+Mask DeviceMask(const WidgetItem& it, HFONT font, int size, bool darkOnLight) {
+    const pictures::Image& image = pictures::Render(it.picture, size);
+    if (image.w) return Mask{ image.w, image.h, image.a, image.color };
+    const wchar_t glyph = pictures::GlyphOf(it.picture);
+    return RenderMask(std::wstring(1, glyph ? glyph : Glyph(it.kind, it.bluetooth)), font, darkOnLight);
+}
+
 // Three arrangements of the same pieces:
 //  * normal: "[icon] 30%  [icon] 93%" in one row (unchanged default)
 //  * stacked (menu option, from PR #525): each device's icon above its percentage, to save width;
@@ -964,7 +985,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
             // faint full circle is the track. The device glyph keeps the brand color, so the brand still shows.
             int d = Px(28);
             d += d & 1;
-            Piece glyph{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), ringIcons, g_light), branded ? accent : fg, a, 0 };
+            Piece glyph{ DeviceMask(it, ringIcons, Px(16), g_light), branded ? accent : fg, a, 0 };
             // The icon is placed in whole pixels: where its size and the ring's differ by an odd number, the
             // ring's mask grows by one so its centre moves half a pixel and the icon sits exactly in the middle.
             int rw = d + ((d - glyph.m.w) & 1), rh = d + ((d - glyph.m.h) & 1);
@@ -990,7 +1011,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         slots.push_back({ (int)glyph, (int)glyph + 1, mark || link ? (int)glyph + 2 : -1 });
         const bool buds = it.budLeft >= 0 || it.budRight >= 0;
         // Earbuds in the one-row layout: "[left bud] 80  [right bud] 75", each level next to its own bud.
-        const bool budRow = buds && g_style != widget::Style::CompactPercent && g_style != widget::Style::CompactBar && barH <= barW;
+        const bool budRow = buds && !it.customPicture && g_style != widget::Style::CompactPercent && g_style != widget::Style::CompactBar && barH <= barW;
         const int budH = Px(19);
         if (budRow && it.budLeft >= 0 && it.budRight >= 0) {
             Piece lb{ EarbudMask(budH, false), branded ? accent : fg, a, Px(4) };
@@ -1000,8 +1021,8 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
             glyph = out.size();  // the right bud's pieces carry the bolt and caption below
             slots.back() = { (int)glyph, (int)glyph + 1, mark || link ? (int)glyph + 2 : -1 };
         }
-        Piece icon{ buds ? EarbudMask(budH, budRow && it.budRight >= 0)
-                         : RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons, g_light),
+        Piece icon{ buds && !it.customPicture ? EarbudMask(budH, budRow && it.budRight >= 0)
+                         : DeviceMask(it, icons, Px(18), g_light),
                     branded ? accent : fg, a, budRow ? Px(4) : Px(5) };
         if (branded && !it.dim) {
             icon.haloR = Px(3);
@@ -1741,7 +1762,7 @@ void ShowCard(HWND strip, int item) {
     } else {
         const WidgetItem& it = g_items[item];
         // icon + name
-        glyph = RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons, false);
+        glyph = DeviceMask(it, icons, Px(22), false);
         int nameX = pad + glyph.w + Px(10);
         Mask name = RenderLine(Fit(it.name, title, maxW - pad - nameX), title);
         int rowH = std::max(glyph.h, name.h);

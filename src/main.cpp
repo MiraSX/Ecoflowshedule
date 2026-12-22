@@ -38,7 +38,7 @@
 #include "status_json.h"
 #include "refresh_policy.h"
 #include "memory_trim.h"
-#include "report.h"
+#include "pictures.h"
 #include "rename_dialog.h"
 #include "ecoflow_dialog.h"
 #include "drivers/ecoflow.h"
@@ -46,6 +46,7 @@
 #include "offset_dialog.h"
 #include "widget.h"
 #include "app_version.h"
+#include "tour.h"
 #include "update_win.h"
 #include "update_apply.h"
 
@@ -54,6 +55,7 @@ namespace {
 constexpr UINT WM_TRAY = WM_APP + 1;
 constexpr UINT WM_RESULTS = WM_APP + 2;
 constexpr UINT WM_WIDGET_CLICK = WM_APP + 3;
+constexpr UINT WM_TOUR_ECOFLOW = WM_APP + 40;  // "Add EcoFlow station..." in the tour
 constexpr UINT WM_DEVICE_EVENT = WM_APP + 4;  // lParam: ms to wait before polling (PR #535)
 constexpr UINT_PTR TIMER_DEBOUNCE = 1;
 constexpr UINT_PTR TIMER_WIDGET = 2;
@@ -70,7 +72,7 @@ constexpr UINT PLACEHOLDER_ID = 1;
 constexpr UINT ALERT_ICON_ID = 2;
 
 enum MenuId : UINT {
-    ID_REFRESH = 100, ID_AUTOSTART, ID_HIDE_LAST_KNOWN, ID_WIDGET_BACKGROUND, ID_EXIT, ID_SUPPORT, ID_REPORT,
+    ID_REFRESH = 100, ID_AUTOSTART, ID_HIDE_LAST_KNOWN, ID_WIDGET_BACKGROUND, ID_EXIT, ID_TOUR,
     ID_BRAND_COLORS, ID_SHOW_DISCONNECTED, ID_RECORD_HISTORY, ID_DIM_SLEEPING,
     ID_TRAY_WHEN_EMPTY, ID_MAKE_ROOM, ID_FAR_LEFT, ID_PERCENT_SIGN, ID_BEFORE_APPS, ID_CONNECTION_ICONS, ID_KEEP_MOUSE_LAST_KNOWN, ID_SHORT_RUNTIME_ALERT, ID_HOVER_CHART, ID_ANIMATE_CHARGING, ID_TRACK_SINCE, ID_TRACK_AWAKE, ID_TRACK_EMPTY, ID_RUNTIME_WIDGET, ID_MODE_MYFINDER, ID_CHARGED_ALERT, ID_TIERED_ALERTS, ID_DASHBOARD,
     ID_CLEAR_ALL_HISTORY, ID_RESET_ALERT_OVERRIDES,  // "Default battery alert" and "Clear all battery history"
@@ -90,7 +92,7 @@ enum MenuId : UINT {
 enum DeviceCmd : UINT {
     DEV_TOGGLE, DEV_LEFT, DEV_RIGHT, DEV_RENAME, DEV_RESET_NAME, DEV_HISTORY,
     DEV_ALERT_FIRST = 6, DEV_ALERT_DEFAULT = DEV_ALERT_FIRST + 8, DEV_ALERT_OFF,
-    DEV_DASHBOARD = 16, DEV_STRIDE = 32
+    DEV_DASHBOARD = 16, DEV_PICTURE, DEV_RESET_PICTURE, DEV_STRIDE = 32
 };
 
 const wchar_t* kAppName = L"BatteryHub";
@@ -312,6 +314,30 @@ class MenuIcons {
         SetMenuItemInfoW(menu, item, byPosition ? TRUE : FALSE, &mii);
     }
     void SetLast(HMENU menu, wchar_t glyph) { Set(menu, (UINT)GetMenuItemCount(menu) - 1, true, glyph); }
+    // A device's own picture (pictures.h) for the last item, or the symbol for its kind.
+    void SetLast(HMENU menu, const std::wstring& picture, wchar_t glyph) {
+        const pictures::Image& image = pictures::Render(picture, size_);
+        if (!image.w) return SetLast(menu, pictures::GlyphOf(picture) ? pictures::GlyphOf(picture) : glyph);
+        BITMAPINFO bi{};
+        bi.bmiHeader = { sizeof(BITMAPINFOHEADER), size_, -size_, 1, 32, BI_RGB };
+        void* bits = nullptr;
+        HBITMAP bmp = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (!bmp) return;
+        auto* p = static_cast<DWORD*>(bits);
+        memset(p, 0, (size_t)size_ * size_ * 4);
+        const int c = light_ ? 0x1B : 0xF2, ox = (size_ - image.w) / 2, oy = (size_ - image.h) / 2;
+        for (int y = 0; y < image.h; y++)
+            for (int x = 0; x < image.w; x++) {
+                const size_t i = (size_t)y * image.w + x;
+                const DWORD a = image.a[i], v = c * a / 255;
+                p[(y + oy) * size_ + x + ox] = image.color.empty() ? (a << 24) | (v << 16) | (v << 8) | v : image.color[i];
+            }
+        bitmaps_.push_back(bmp);
+        MENUITEMINFOW mii{ sizeof(mii) };
+        mii.fMask = MIIM_BITMAP;
+        mii.hbmpItem = bmp;
+        SetMenuItemInfoW(menu, (UINT)GetMenuItemCount(menu) - 1, TRUE, &mii);
+    }
 
   private:
     HBITMAP Make(wchar_t glyph) {
@@ -594,7 +620,8 @@ void SetAutostart(bool on) {
 struct Rgb { BYTE r, g, b; };
 
 // deviceGlyph: `text` is a Segoe Fluent Icons / MDL2 glyph (tray device icons, PR #1632), drawn regular weight.
-HICON RenderIcon(const std::wstring& text, int barPct, Rgb textColor, Rgb barColor, bool dim, bool deviceGlyph = false) {
+HICON RenderIcon(const std::wstring& text, int barPct, Rgb textColor, Rgb barColor, bool dim, bool deviceGlyph = false,
+                 const std::wstring& picture = L"") {
     HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
     UINT dpi = taskbar ? GetDpiForWindow(taskbar) : 0;
     const int S = GetSystemMetricsForDpi(SM_CXSMICON, dpi ? dpi : GetDpiForSystem());
@@ -663,7 +690,21 @@ HICON RenderIcon(const std::wstring& text, int barPct, Rgb textColor, Rgb barCol
         a = a * alphaScale / 255;
         ip[y * S + x] = ((DWORD)a << 24) | ((DWORD)c.r << 16) | ((DWORD)c.g << 8) | c.b;  // straight alpha
     };
-    if (bx1 >= 0) {
+    const pictures::Image& image = pictures::Render(picture, textH);
+    if (image.w) {
+        const int ox = (S - image.w) / 2, oy = (textH - image.h) / 2;
+        for (int y = 0; y < image.h; y++)
+            for (int x = 0; x < image.w; x++) {
+                const size_t i = (size_t)y * image.w + x;
+                Rgb c = textColor;
+                if (!image.color.empty() && image.a[i]) {  // premultiplied -> straight
+                    const DWORD v = image.color[i], a = image.a[i];
+                    c = { (BYTE)std::min<DWORD>(255, ((v >> 16) & 255) * 255 / a), (BYTE)std::min<DWORD>(255, ((v >> 8) & 255) * 255 / a),
+                          (BYTE)std::min<DWORD>(255, (v & 255) * 255 / a) };
+                }
+                put(ox + x, oy + y, c, image.a[i]);
+            }
+    } else if (bx1 >= 0) {
         int gw = bx1 - bx0 + 1, gh = by1 - by0 + 1;
         int ox = (S - gw) / 2, oy = (textH - gh) / 2;
         for (int y = 0; y < gh; y++)
@@ -702,7 +743,7 @@ Rgb Foreground() { return g_lightTaskbar ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 }
 Accent AccentFor(const DeviceStatus& s) { return g_brandColors ? BrandOf(s) : Accent::None; }
 
 // glyph != 0: the device's symbol with the level as the bar, instead of the number (option, PR #1632).
-HICON IconFor(int pct, bool charging, bool dim, Accent accent, wchar_t glyph = 0) {
+HICON IconFor(int pct, bool charging, bool dim, Accent accent, wchar_t glyph = 0, const std::wstring& picture = L"") {
     Rgb fg = Foreground();
     BrandColor bc = AccentColor(accent, g_lightTaskbar);
     const bool branded = accent != Accent::None;
@@ -715,7 +756,7 @@ HICON IconFor(int pct, bool charging, bool dim, Accent accent, wchar_t glyph = 0
             : pct <= 30       ? Rgb{ 255, 150, 0 }
                               : Rgb{ 30, 190, 90 };
     Rgb text = branded ? brand : (!charging && pct >= 0 && pct <= LOW_BATTERY) ? Rgb{ 240, 50, 60 } : fg;
-    if (glyph) return RenderIcon(std::wstring(1, glyph), pct, branded ? brand : fg, bar, dim, true);
+    if (glyph) return RenderIcon(std::wstring(1, glyph), pct, branded ? brand : fg, bar, dim, true, picture);
     std::wstring t = pct < 0 ? L"?" : std::to_wstring(pct);
     return RenderIcon(t, pct, text, bar, dim);
 }
@@ -903,13 +944,15 @@ void ApplyEntry(TrayEntry& e) {
     // Fully charged on power: the normal green bar instead of the blue charging one.
     bool charging = s.connected && !s.asleep && s.charging && !s.full && shown < 100;
     Accent accent = AccentFor(s);
+    const std::wstring picture = g_trayDeviceIcons ? pictures::IdFor(s) : L"";
+    const wchar_t symbol = pictures::GlyphOf(picture) ? pictures::GlyphOf(picture) : widget::DeviceGlyph(s.kind, s.via == L"Bluetooth");
     std::wstring sig = std::to_wstring(shown) + (charging ? L"c" : L"") + (dim ? L"d" : L"") + (g_lightTaskbar ? L"l" : L"k") +
                        L"a" + std::to_wstring((int)accent) + (s.connected ? L"|on" : L"|off") +
-                       (g_trayDeviceIcons ? L"|g" + std::to_wstring((int)s.kind) + (s.via == L"Bluetooth" ? L"b" : L"") : L"");
+                       (g_trayDeviceIcons ? L"|g" + std::to_wstring((int)s.kind) + (s.via == L"Bluetooth" ? L"b" : L"") + picture : L"");
     if (sig != e.iconSig || !e.icon) {
         if (e.icon) DestroyIcon(e.icon);
         e.icon = s.connected ? IconFor(shown, charging, dim, accent,
-                                       g_trayDeviceIcons ? widget::DeviceGlyph(s.kind, s.via == L"Bluetooth") : 0)
+                                       g_trayDeviceIcons ? symbol : 0, picture)
                              : RenderIcon(L"\u00D7", -1, Foreground(), Foreground(), true);
         e.iconSig = sig;
     }
@@ -990,6 +1033,8 @@ void UpdateWidget() {
         it.dim = ShouldDim(e->st) || IsStale(*e);
         it.low = !offline && !it.charging && it.percent >= 0 && it.percent <= LOW_BATTERY;
         it.bluetooth = e->st.via == L"Bluetooth";
+        it.picture = pictures::IdFor(e->st);
+        it.customPicture = pictures::HasChoice(e->st.key);
         it.wirelessLink = !offline && e->st.via.rfind(L"2.4 GHz", 0) == 0;
         it.label = labels[items.size()];
         it.accent = AccentFor(e->st);
@@ -1478,6 +1523,21 @@ void ResetDeviceName(const std::wstring& key) {
     UpdateWidget();
 }
 
+void RefreshPicture(const std::wstring& key) {
+    auto it = g_entries.find(key);
+    if (it != g_entries.end()) ApplyEntry(it->second);
+    UpdateWidget();
+    dashboard::Redraw();
+}
+
+void ChangePicture(const std::wstring& key) {
+    auto it = g_entries.find(key);
+    if (it == g_entries.end()) return;
+    const DeviceStatus s = it->second.st;  // a copy: polling goes on while the window is open
+    if (pictures::Choose(g_hwnd, s, DisplayName(it->second), widget::DeviceGlyph(s.kind, s.via == L"Bluetooth")))
+        RefreshPicture(key);
+}
+
 void SetAlertOverride(const std::wstring& key, int threshold) {
     if (threshold == alerts::kUseDefault) g_alertOverrides.erase(key);
     else if (alerts::ValidOverride(threshold)) g_alertOverrides[key] = threshold;
@@ -1556,6 +1616,10 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
         icons.SetLast(sub, 0xE8AC);  // Rename
         AppendMenuW(sub, MF_STRING | (g_aliases.count(k) ? 0 : MF_GRAYED),
                     base + DEV_RESET_NAME, T(L"Reset to original name"));
+        AppendMenuW(sub, MF_STRING, base + DEV_PICTURE, T(L"Change picture..."));
+        icons.SetLast(sub, 0xE8B9);  // Picture
+        AppendMenuW(sub, MF_STRING | (pictures::HasChoice(k) ? 0 : MF_GRAYED), base + DEV_RESET_PICTURE,
+                    T(L"Reset to original picture"));
         HMENU alertMenu = CreatePopupMenu();
         int selectedThreshold = alerts::OverrideFor(g_alertOverrides, k);
         const std::wstring useDefault =
@@ -1589,7 +1653,7 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
         icons.SetLast(sub, 0xF246);  // ViewDashboard
         std::wstring line = DisplayName(*e) + L"  ·  " + StatusText(*e);
         AppendMenuW(m, MF_POPUP | (IsHidden(k) ? 0 : MF_CHECKED), (UINT_PTR)sub, line.c_str());
-        icons.SetLast(m, widget::DeviceGlyph(e->st.kind, e->st.via == L"Bluetooth"));
+        icons.SetLast(m, pictures::IdFor(e->st), widget::DeviceGlyph(e->st.kind, e->st.via == L"Bluetooth"));
         keys.push_back(k);
     }
     if (!g_unsupported.empty()) {  // detected, but no driver reads their battery (PR #2463)
@@ -1826,6 +1890,8 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
                        (updates::Supported() ? 0 : MF_GRAYED);
     AppendMenuW(m, updateFlags, ID_AUTO_UPDATE, T(L"Automatically check for updates"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, ID_TOUR, T(L"Show the tour..."));
+    icons.SetLast(m, 0xE897);  // Help
     AppendMenuW(m, MF_STRING, ID_EXIT, T(L"Exit"));
     icons.Set(m, ID_DASHBOARD, false, 0xF246);       // ViewDashboard
     icons.Set(m, ID_REFRESH, false, 0xE72C);         // Refresh
@@ -1917,7 +1983,7 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
         case ID_ECOFLOW:
             if (ShowEcoFlowStation(g_hwnd, -1)) PostMessageW(g_hwnd, WM_DEVICE_EVENT, 0, 3000);  // give the first login a moment
             break;
-        case ID_REPORT: report::Show(g_inst, g_hwnd); break;
+        case ID_TOUR: tour::Show(g_hwnd, WM_TOUR_ECOFLOW); break;
         case ID_UPDATE: updates::Activate(g_hwnd); break;
         case ID_AUTO_UPDATE: updates::ToggleAutomatic(); break;
         case ID_EXIT: DestroyWindow(g_hwnd); break;
@@ -1951,6 +2017,8 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
                     case DEV_RIGHT:  MoveEntry(key, +1); break;
                     case DEV_RENAME: RenameDevice(key); break;
                     case DEV_RESET_NAME: ResetDeviceName(key); break;
+                    case DEV_PICTURE: ChangePicture(key); break;
+                    case DEV_RESET_PICTURE: pictures::Reset(key); RefreshPicture(key); break;
                     case DEV_ALERT_DEFAULT: SetAlertOverride(key, alerts::kUseDefault); break;
                     case DEV_ALERT_OFF: SetAlertOverride(key, alerts::kDisabled); break;
                     case DEV_DASHBOARD: OpenDashboard(key); break;
@@ -2141,6 +2209,7 @@ std::vector<DeviceStatus> DemoDevices() {
         make(L"zowie:demo", L"ZOWIE EC2-CW", DeviceKind::Mouse, 66, 0x04A5, false),
         make(L"bt:demo-ps", L"Wireless Controller", DeviceKind::Gamepad, 38, 0x054C, false),
         make(L"xbox:demo", L"Xbox Wireless Controller", DeviceKind::Gamepad, 72, 0x045E, false),
+        make(L"ecoflow:DEMO", L"EcoFlow STREAM Pro", DeviceKind::Other, 88, 0, false),
         make(L"bt:demo-buds", L"Galaxy Buds3 Pro", DeviceKind::Headset, 59, 0, false),
         make(L"airpods:demo", L"AirPods Pro", DeviceKind::Headset, 85, 0, false),
         make(L"jabra:demo", L"Jabra Evolve2 65", DeviceKind::Headset, 23, 0x0B0E, false),
@@ -2334,6 +2403,9 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     break;
                 }
             }
+            return 0;
+        case WM_TOUR_ECOFLOW:
+            if (ShowEcoFlowStation(tour::Window() ? tour::Window() : h, -1)) PostMessageW(h, WM_DEVICE_EVENT, 0, 3000);
             return 0;
         case WM_WIDGET_CLICK: {  // left click on a device: its history
             std::vector<TrayEntry*> shown = OrderedEntries(true);
@@ -2627,7 +2699,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
                     L"--json   Print a JSON array of devices and battery levels\n"
                     L"--dump   Print every HID collection and device\n"
                     L"--events Print push events from wireless receivers (60 s)\n"
-                    L"--report Open the \"Request support for a device\" window\n"
+                    L"--tour   Show the tour of the app\n"
                     L"--demo   Show sample devices\n"
                     L"--trace  Log every poll to %TEMP%\\wirelessbattery-trace.log\n"
                     L"--quit   Quit a running instance",
@@ -2642,17 +2714,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     if (cmdLine && wcsstr(cmdLine, L"--list")) return ListToConsole(false);
     if (cmdLine && wcsstr(cmdLine, L"--text")) return ListToConsole(false, true);
     if (cmdLine && wcsstr(cmdLine, L"--dump")) return ListToConsole(true);
-    if (cmdLine && wcsstr(cmdLine, L"--report")) {  // the "Request support for a device" window on its own
-        i18n::Init();
-        report::Show(inst, nullptr);
-        MSG msg;
-        while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-            if (report::PreTranslate(&msg)) continue;
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-        return 0;
-    }
     if (cmdLine && wcsstr(cmdLine, L"--quit")) {  // used by the installer before upgrading/uninstalling
         if (HWND w = FindWindowW(L"WirelessBatteryWnd", nullptr)) {
             DWORD pid = 0;
@@ -2672,6 +2733,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
 
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\WirelessBatteryTray");
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    const bool firstStart = tour::FirstStart();  // before anything else writes settings
     updates::Initialize();
 
     g_lightTaskbar = ReadLightTaskbar();
@@ -2749,6 +2811,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     LoadHidden();
     LoadOrder();
     LoadAliases();
+    pictures::Load();
     LoadAlertThresholds();
     battery_history::Initialize(g_demo);
     battery_history::SetDashboardOpener(OpenDashboard);
@@ -2762,9 +2825,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
         for (auto& src : g_sources) src->Start(g_refreshSink);
     }
 
+    if ((firstStart && !g_demo) || (cmdLine && wcsstr(cmdLine, L"--tour"))) tour::Show(g_hwnd, WM_TOUR_ECOFLOW);
+
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
-        if (report::PreTranslate(&m)) continue;
+        if (tour::PreTranslate(&m)) continue;
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }

@@ -4,6 +4,8 @@
 #include "alert_rules.h"
 #include "device_aliases.h"
 #include "i18n.h"
+#include "pictures.h"
+#include "widget.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -161,6 +163,19 @@ std::wstring KindIcon(DeviceKind k) {
     }
 }
 
+// "[picture] Name": the device's own picture (pictures.h) when it has one, else the emoji of its kind.
+void DeviceTitle(HDC dc, const DeviceStatus& d, const std::wstring& title, RECT r) {
+    const std::wstring picture = pictures::IdFor(d);
+    if (picture.empty()) return Text(dc, KindIcon(d.kind) + L"  " + title, r, P().text);
+    const int h = r.bottom - r.top, size = h * 9 / 10;
+    RECT icon{ r.left, r.top + (h - size) / 2, r.left + size, r.top + (h - size) / 2 + size };
+    HGDIOBJ font = GetCurrentObject(dc, OBJ_FONT);
+    pictures::Draw(dc, icon, picture, widget::DeviceGlyph(d.kind, d.via == L"Bluetooth"), P().text);
+    SelectObject(dc, font);
+    r.left += size + h / 3;
+    Text(dc, title, r, P().text);
+}
+
 // ---------------- Paint View Tabs ----------------
 
 void PaintOverview(HWND w, HDC dc, const RECT& area, int64_t now) {
@@ -199,9 +214,8 @@ void PaintOverview(HWND w, HDC dc, const RECT& area, int64_t now) {
 
         // Header: Kind icon + Name
         SelectObject(dc, g_fontBold);
-        std::wstring title = KindIcon(d.kind) + L"  " + d.name;
         RECT nameRect{ left + Ui(w, 20), top + Ui(w, 12), left + cardW - Ui(w, 100), top + Ui(w, 36) };
-        Text(dc, title, nameRect, P().text);
+        DeviceTitle(dc, d, d.name, nameRect);
 
         // Status badge on top right
         std::wstring statusStr;
@@ -319,9 +333,9 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
     RoundedRect(dc, headCard, P().panel, P().border, Ui(w, 12));
 
     SelectObject(dc, g_fontTitle);
-    std::wstring headTitle = KindIcon(d.kind) + L"  " + d.name + L"  (" + KindToString(d.kind) + L")";
+    std::wstring headTitle = d.name + L"  (" + KindToString(d.kind) + L")";
     RECT nameRect{ headCard.left + Ui(w, 18), y + Ui(w, 14), headCard.right - Ui(w, 160), y + Ui(w, 46) };
-    Text(dc, headTitle, nameRect, P().text);
+    DeviceTitle(dc, d, headTitle, nameRect);
 
     SelectObject(dc, g_fontRegular);
     std::wstring sub = d.via + L"  •  " + (d.connected ? T(L"Connected") : T(L"Disconnected")) +
@@ -805,6 +819,10 @@ void UpdateDevices(const std::vector<DeviceStatus>& devices, const battery_histo
     if (g_dashWnd && IsWindow(g_dashWnd)) {
         InvalidateRect(g_dashWnd, nullptr, FALSE);
     }
+}
+
+void Redraw() {
+    if (IsOpen()) InvalidateRect(g_dashWnd, nullptr, FALSE);
 }
 
 void SelectDevice(const std::wstring& key) {

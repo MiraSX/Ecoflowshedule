@@ -19,6 +19,8 @@ struct WidgetItem {
     bool full     = false;  // on power and fully charged: a green check mark instead of the bolt
     bool dim      = false;  // asleep / stale value
     bool low      = false;
+    std::wstring picture;    // the device's own picture (pictures.h), empty = the symbol for its kind
+    bool customPicture = false;  // chosen by the user: also replaces the earbud drawings
     bool bluetooth = false;  // picks the Bluetooth icon when the device type is unknown
     bool wirelessLink = false;  // on a 2.4 GHz receiver: small wireless mark after the level (opt-in, PR #2277)
     std::wstring label;      // tiny caption on the icon; set only when two devices of one kind are shown

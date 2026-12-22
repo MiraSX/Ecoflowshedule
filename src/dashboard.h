@@ -26,4 +26,7 @@ void UpdateDevices(const std::vector<DeviceStatus>& devices, const battery_histo
 // Selects a specific device by key and switches to the Details tab.
 void SelectDevice(const std::wstring& key);
 
+// Repaints the open window, e.g. after a device got another picture.
+void Redraw();
+
 } // namespace dashboard
