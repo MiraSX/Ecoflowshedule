@@ -23,7 +23,7 @@ struct WidgetItem {
     bool customPicture = false;  // chosen by the user: also replaces the earbud drawings
     bool bluetooth = false;  // picks the Bluetooth icon when the device type is unknown
     bool wirelessLink = false;  // on a 2.4 GHz receiver: small wireless mark after the level (opt-in, PR #2277)
-    std::wstring label;      // tiny caption on the icon; set only when two devices of one kind are shown
+    std::wstring label;      // tiny caption on the icon; set only when two devices with the same icon are shown
     Accent accent  = Accent::None;  // brand color for the icon, its glow and the level bar
     // Shown in the card that opens when the mouse rests on this device in the strip.
     std::wstring name;               // display name (custom name when renamed)

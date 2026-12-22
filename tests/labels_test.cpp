@@ -19,6 +19,11 @@ int main() {
     Expect("single device gets no caption", { { K::Mouse, L"MX Vertical Advanced Ergonomic Mouse" } }, { L"" });
     Expect("two mice: first significant word",
            { { K::Mouse, L"MX Vertical Advanced Ergonomic Mouse" }, { K::Mouse, L"Logitech PRO X Wireless" } }, { L"MX", L"PRO" });
+    Expect("different pictures need no caption",
+           { { K::Other, L"EcoFlow RIVER 2 Pro", L"art:riverpro" }, { K::Other, L"EcoFlow STREAM Pro", L"art:stream" } }, { L"", L"" });
+    Expect("the same picture is captioned, another device of the kind is not",
+           { { K::Other, L"EcoFlow STREAM Pro", L"art:stream" }, { K::Other, L"EcoFlow STREAM Pro", L"art:stream" }, { K::Other, L"EcoFlow RIVER 3", L"art:river" } },
+           { L"1", L"2", L"" });
     Expect("different kinds are not mixed up",
            { { K::Mouse, L"MX Vertical" }, { K::Headset, L"Logitech G PRO X 2 LIGHTSPEED" } }, { L"", L"" });
     Expect("only the duplicated kind is captioned",

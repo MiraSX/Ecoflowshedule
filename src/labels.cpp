@@ -4,6 +4,7 @@
 #include <cwctype>
 #include <iterator>
 #include <set>
+#include <utility>
 
 namespace {
 
@@ -64,12 +65,14 @@ bool IsNumber(const std::wstring& s) {
 
 std::vector<std::wstring> ShortLabels(const std::vector<LabelInput>& items, size_t maxChars) {
     std::vector<std::wstring> out(items.size());
-    std::set<int> kinds;
-    for (const auto& it : items) kinds.insert((int)it.kind);
-    for (int kind : kinds) {
+    // Devices with a picture share an icon with that same picture only, the others with their kind.
+    auto iconOf = [](const LabelInput& it) { return std::make_pair(it.picture.empty() ? (int)it.kind : -1, it.picture); };
+    std::set<std::pair<int, std::wstring>> icons;
+    for (const auto& it : items) icons.insert(iconOf(it));
+    for (const auto& icon : icons) {
         std::vector<size_t> idx;
         for (size_t i = 0; i < items.size(); i++)
-            if ((int)items[i].kind == kind) idx.push_back(i);
+            if (iconOf(items[i]) == icon) idx.push_back(i);
         if (idx.size() < 2) continue;
 
         std::vector<std::vector<std::wstring>> words;

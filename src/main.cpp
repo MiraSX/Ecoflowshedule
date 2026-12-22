@@ -1000,9 +1000,14 @@ void UpdateStatusSnapshot();
 void UpdateWidget() {
     if (!g_useWidget || !widget::Alive()) return;  // not alive while the strip is swapped for the tray
     std::vector<TrayEntry*> list = OrderedEntries(true);
-    // Two devices of one kind share an icon: give each a tiny caption so they can be told apart.
+    // Two devices with the same icon: give each a tiny caption so they can be told apart.
     std::vector<LabelInput> labelIn;
-    for (auto* e : list) labelIn.push_back({ e->st.kind, DisplayName(*e) });
+    for (auto* e : list) {
+        std::wstring picture = pictures::IdFor(e->st);
+        // The kind's own symbol, picked by hand, looks the same as no picture.
+        if (pictures::GlyphOf(picture) == widget::DeviceGlyph(e->st.kind, e->st.via == L"Bluetooth")) picture.clear();
+        labelIn.push_back({ e->st.kind, DisplayName(*e), picture });
+    }
     std::vector<std::wstring> labels = ShortLabels(labelIn, 3);
     std::vector<WidgetItem> items;
     std::wstring tip;

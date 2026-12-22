@@ -1093,6 +1093,10 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
     bool compact = g_style == widget::Style::CompactPercent || g_style == widget::Style::CompactBar;
     bool stacked = !vertical && compact && !slots.empty() &&
                    barH >= iconH + rowGap + textH + stackedBarRoom + 2 * stackedPadding;
+    if (vertical || stacked) {  // the level is right under the icon: keep the caption off it
+        for (Piece& p : out)
+            if (p.anchor >= 0) p.by = std::min(p.by, out[p.anchor].m.h - p.m.h);
+    }
     if (vertical) {
         // One block per device, centred in the bar's width: icon, then the percentage (and bolt) under it.
         // Spaced like the notification area's own icons, so the column reads as part of it.
@@ -1134,12 +1138,13 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         for (const Slot& s : slots) {
             Piece& ic = out[s.icon];
             Piece& lb = out[s.label];
-            int boltW = s.bolt >= 0 ? Px(2) + out[s.bolt].m.w : 0;
+            int boltGap = Px(2) + (g_items[ic.item].label.empty() ? 0 : Px(3));  // a caption sticks out by 3 px
+            int boltW = s.bolt >= 0 ? boltGap + out[s.bolt].m.w : 0;
             int slotW = std::max(ic.m.w + boltW, lb.m.w);
             ic.px = x + (slotW - ic.m.w - boltW) / 2;
             ic.py = top + (iconH - ic.m.h) / 2;
             if (s.bolt >= 0) {
-                out[s.bolt].px = ic.px + ic.m.w + Px(2);
+                out[s.bolt].px = ic.px + ic.m.w + boltGap;
                 out[s.bolt].py = top + (iconH - out[s.bolt].m.h) / 2;
             }
             lb.px = x + (slotW - lb.m.w) / 2;
