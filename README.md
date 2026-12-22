@@ -48,7 +48,7 @@ device key. Renaming never changes driver matching, protocol queries, or `--list
 `--dump` diagnostic output. No account or network access is needed.
 
 **Device pictures:** *Change picture...* in the device submenu picks another picture for a device: outlines of
-EcoFlow stations and accessories (RIVER, DELTA, DELTA Pro, DELTA Pro Ultra, STREAM, microinverter, WAVE, smart
+EcoFlow stations and accessories (STREAM, the RIVER, DELTA and DELTA Pro families, microinverter, WAVE, smart
 panel, generator), symbols for common devices, or your own PNG, JPG, ICO, BMP, GIF or WebP file. It is used on the
 taskbar, in its card, in the menu, in the dashboard and as the tray icon (*Tray (device icon)*). EcoFlow stations get the
 outline of their model on their own. Your own file is copied (at most 256 x 256) to

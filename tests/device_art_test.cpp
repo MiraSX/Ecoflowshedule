@@ -30,9 +30,13 @@ int main() {
 
     CHECK(ForEcoFlowModel(L"EcoFlow STREAM Pro") == L"stream");
     CHECK(ForEcoFlowModel(L"EcoFlow STREAM Microinverter") == L"inverter");
-    CHECK(ForEcoFlowModel(L"EcoFlow RIVER 2 Pro") == L"river");
+    CHECK(ForEcoFlowModel(L"EcoFlow RIVER 2 Pro") == L"riverpro");
+    CHECK(ForEcoFlowModel(L"EcoFlow RIVER 3 Plus") == L"river");
+    CHECK(ForEcoFlowModel(L"EcoFlow DELTA Pro") == L"deltapro");
+    CHECK(ForEcoFlowModel(L"EcoFlow DELTA 3 Plus") == L"delta3");
+    CHECK(ForEcoFlowModel(L"EcoFlow DELTA 3 Ultra Plus") == L"deltapro3");
     CHECK(ForEcoFlowModel(L"EcoFlow DELTA 2 Max") == L"delta");
-    CHECK(ForEcoFlowModel(L"EcoFlow DELTA Pro 3") == L"deltapro");
+    CHECK(ForEcoFlowModel(L"EcoFlow DELTA Pro 3") == L"deltapro3");
     CHECK(ForEcoFlowModel(L"EcoFlow DELTA Pro Ultra") == L"deltaultra");
     CHECK(ForEcoFlowModel(L"EcoFlow Smart Home Panel 2") == L"panel");
     CHECK(ForEcoFlowModel(L"EcoFlow") == L"station");

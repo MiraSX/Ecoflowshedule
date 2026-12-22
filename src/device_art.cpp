@@ -11,56 +11,107 @@ namespace {
 // Lines are 1.6 units wide: a little over one pixel at the strip's 18 px, like the system symbols.
 constexpr double kLine = 1.6, kThin = 1.2;
 
-// RIVER 2 / RIVER 3: a low box with one carrying handle across the top.
+// The front views follow the pictures in the EcoFlow app.
+
+// RIVER 2 / RIVER 2 Max / RIVER 3: a low wide box, the screen between a round and a square socket.
 const Shape kRiver[] = {
-    { "R 2 8.2 20 12 2.6", kLine },
-    { "M 5.6 8.2 V 6.4 C 5.6 4.9 6.5 4 8 4 H 16 C 17.5 4 18.4 4.9 18.4 6.4 V 8.2", kLine },
-    { "R 8.6 11 6.8 3.4 0.8", 0 },
-    { "M 8.8 17.2 H 15.2", kThin, 24 },
-    { "O 5.3 12.6 0.8", 0, 24 },
-    { "O 5.3 16.2 0.8", 0, 24 },
-    { "O 18.7 12.6 0.8", 0, 24 },
-    { "O 18.7 16.2 0.8", 0, 24 },
+    { "R 1.8 5.8 20.4 12.2 2.6", kLine },
+    { "R 8.8 8.8 6.4 3.2 0.6", 0 },
+    { "O 5.9 10.8 1.3", 0 },
+    { "R 16.9 9.1 2.3 3.6 0.4", 0 },
+    { "O 12 14.7 0.8", 0, 24 },
+    { "M 4.8 18.8 H 7 M 17 18.8 H 19.2", kThin, 24 },
 };
 
-// DELTA 2 / DELTA 3: a taller box with a raised handle at each end.
+// RIVER 2 Pro: the tall RIVER with a row of four sockets.
+const Shape kRiverPro[] = {
+    { "R 1.8 3 20.4 17.4 2.6", kLine },
+    { "R 8.6 6.2 6.8 3.4 0.6", 0 },
+    { "O 17.9 7.9 1.4", 0 },
+    { "M 5 7 H 6.8 M 5 9 H 6.8", 1, 24 },
+    { "R 5 12.4 2.7 2.9 0.4", 0 },
+    { "R 8.8 12.4 2.7 2.9 0.4", 0 },
+    { "R 12.5 12.4 2.7 2.9 0.4", 0 },
+    { "R 16.3 12.4 2.7 2.9 0.4", 0 },
+    { "M 5 21.2 H 7.4 M 16.6 21.2 H 19", kThin, 24 },
+};
+
+// The first RIVER: a box under an arched carrying handle.
+const Shape kRiverFirst[] = {
+    { "R 1.8 8.2 20.4 11.4 1.8", kLine },
+    { "M 2.8 8.2 C 4.4 5.4 6.6 4.4 9.4 4.4 H 14.6 C 17.4 4.4 19.6 5.4 21.2 8.2", kLine },
+    { "R 8.6 11 6.8 3.4 0.6", 0 },
+    { "O 5.8 12.7 1.2", 0 },
+    { "O 18.2 12.7 1.2", 0 },
+    { "M 8.8 17 H 15.2", 1, 24 },
+    { "M 4 20.6 H 6.2 M 17.8 20.6 H 20", kThin, 24 },
+};
+
+// DELTA 2 / DELTA 2 Max / DELTA Max / DELTA mini: an upright box, the handle recessed at the top.
 const Shape kDelta[] = {
-    { "R 2 7.4 20 13 2.2", kLine },
-    { "M 3.4 7.4 V 5.2 C 3.4 4.2 4 3.6 5 3.6 H 7 C 8 3.6 8.6 4.2 8.6 5.2 V 7.4", kLine },
-    { "M 15.4 7.4 V 5.2 C 15.4 4.2 16 3.6 17 3.6 H 19 C 20 3.6 20.6 4.2 20.6 5.2 V 7.4", kLine },
-    { "R 7.6 10.4 8.8 3.8 0.8", 0 },
-    { "R 5 16.4 2.6 1.6 0.5", 0, 24 },
-    { "R 8.8 16.4 2.6 1.6 0.5", 0, 24 },
-    { "R 12.6 16.4 2.6 1.6 0.5", 0, 24 },
-    { "R 16.4 16.4 2.6 1.6 0.5", 0, 24 },
+    { "R 3.8 1.8 16.4 20.2 2.2", kLine },
+    { "M 4 7 H 7 L 8.8 4.8 H 15.2 L 17 7 H 20", kThin },
+    { "R 7.6 9.2 8.8 4 0.6", 0 },
+    { "M 8.2 15.6 H 9.8 M 11.2 15.6 H 12.8 M 14.2 15.6 H 15.8", 1, 24 },
+    { "O 12 18.4 0.9", 0 },
 };
 
-// DELTA Pro / DELTA Pro 3: the large box on wheels.
+// DELTA 3 family: upright, with an air grille over the screen and rows of sockets.
+const Shape kDelta3[] = {
+    { "R 3.8 1.8 16.4 20.2 2.2", kLine },
+    { "M 8.2 4.4 H 15.8 L 17 7 H 7 Z", 0 },
+    { "R 7 8.6 10 3.6 0.6", 0 },
+    { "R 7.2 14 1.9 1.9 0.3", 0 },
+    { "R 11 14 1.9 1.9 0.3", 0 },
+    { "R 14.9 14 1.9 1.9 0.3", 0 },
+    { "R 7.2 17.3 1.9 1.9 0.3", 0 },
+    { "R 11 17.3 1.9 1.9 0.3", 0 },
+    { "R 14.9 17.3 1.9 1.9 0.3", 0 },
+};
+
+// DELTA Pro: a tall box with a recessed handle and a wheel on each side.
 const Shape kDeltaPro[] = {
-    { "R 2 6 20 12.4 2", kLine },
-    { "M 3.2 6 V 4.2 C 3.2 3.2 3.8 2.6 4.8 2.6 H 19.2 C 20.2 2.6 20.8 3.2 20.8 4.2 V 6", kLine },
-    { "R 7.6 9 8.8 3.8 0.8", 0 },
-    { "M 6 15.4 H 18", kThin, 24 },
-    { "O 6.2 20 2.2", 0 },
-    { "O 17.8 20 2.2", 0 },
+    { "R 4.8 1.6 14.4 19.4 1.8", kLine },
+    { "M 5 6.4 H 7.2 L 9 4.2 H 15 L 16.8 6.4 H 19", kThin },
+    { "R 8 8 8 3.6 0.5", 0 },
+    { "R 7.8 13.6 2 2 0.3", 0 },
+    { "R 7.8 16.8 2 2 0.3", 0 },
+    { "O 14.4 16.2 2", 0 },
+    { "R 2.2 14.6 2 7.4 0.9", 0 },
+    { "R 19.8 14.6 2 7.4 0.9", 0 },
+    { "M 7 22.2 H 9 M 15 22.2 H 17", kThin, 24 },
 };
 
-// DELTA Pro Ultra: the inverter standing on its battery.
+// DELTA Pro 3 / DELTA 3 Ultra: wider towards the ground, a grille on top, wheels at the back.
+const Shape kDeltaPro3[] = {
+    { "M 7.8 1.6 H 16.2 C 17.4 1.6 18 2.2 18.2 3.2 L 19.8 19 C 19.9 20.3 19.3 21 18.2 21 H 5.8 C 4.7 21 4.1 20.3 4.2 19 L 5.8 3.2 C 6 2.2 6.6 1.6 7.8 1.6 Z", kLine },
+    { "M 9 4 H 15 L 16.2 6.4 H 7.8 Z", 0 },
+    { "R 7.6 8 8.8 3.6 0.5", 0 },
+    { "R 7.6 13.6 2 2 0.3", 0 },
+    { "R 7.6 16.8 2 2 0.3", 0 },
+    { "O 14.4 16.2 2", 0 },
+    { "R 1.4 14.8 2 7.2 0.9", 0 },
+    { "R 20.6 14.8 2 7.2 0.9", 0 },
+    { "M 6.8 22.2 H 8.8 M 15.2 22.2 H 17.2", kThin, 24 },
+};
+
+// DELTA Pro Ultra: the wide inverter with its row of covers on top of the battery.
 const Shape kDeltaUltra[] = {
-    { "R 3 2.4 18 8.6 1.8", kLine },
-    { "R 3 11 18 10.6 1.8", kLine },
-    { "R 8 5 8 3.2 0.7", 0 },
-    { "M 6.6 14.4 V 18.2 M 17.4 14.4 V 18.2", kLine },
-    { "M 10 16.3 H 14", kThin, 24 },
+    { "M 1.4 4.6 H 22.6", kLine },
+    { "R 2.6 4.6 18.8 7 1", kLine },
+    { "R 2.6 11.6 18.8 8 1.2", kLine },
+    { "R 6.6 6.9 2.8 2.6 0.3", 0 },
+    { "R 10.6 6.9 2.8 2.6 0.3", 0 },
+    { "R 14.6 6.9 2.8 2.6 0.3", 0 },
+    { "M 9.6 15.8 H 14.4", 1, 24 },
+    { "M 4.4 20.8 H 6.4 M 17.6 20.8 H 19.6", kThin, 24 },
 };
 
-// STREAM Ultra / Pro / Max / AC: an upright cabinet with a light bar.
+// STREAM Ultra / Pro / Max / AC: a tall smooth front plate, the sockets down the side behind it.
 const Shape kStream[] = {
-    { "R 5 1.8 14 19.4 2.8", kLine },
-    { "M 5 6.4 H 19", kThin },
-    { "M 12 10 V 16.6", 1.9 },
-    { "M 8 22.4 H 9.6 M 14.4 22.4 H 16", kThin, 24 },
-    { "O 8 4.2 0.6", 0, 24 },
+    { "R 5 1.8 11 20.4 1.6", kLine },
+    { "M 16 2.4 H 19 V 21.6 H 16", kLine },
+    { "M 8.4 15.4 V 19.2", kThin },
 };
 
 // STREAM Microinverter / PowerStream: a flat finned box with its cables.
@@ -106,9 +157,13 @@ const Shape kStation[] = {
 #define ART(id, name, shapes) { id, name, shapes, std::size(shapes) }
 const Icon kIcons[] = {
     ART(L"stream", L"EcoFlow STREAM", kStream),
-    ART(L"river", L"EcoFlow RIVER", kRiver),
-    ART(L"delta", L"EcoFlow DELTA", kDelta),
+    ART(L"river", L"EcoFlow RIVER 2 / 3", kRiver),
+    ART(L"riverpro", L"EcoFlow RIVER 2 Pro", kRiverPro),
+    ART(L"river1", L"EcoFlow RIVER", kRiverFirst),
+    ART(L"delta", L"EcoFlow DELTA 2", kDelta),
+    ART(L"delta3", L"EcoFlow DELTA 3", kDelta3),
     ART(L"deltapro", L"EcoFlow DELTA Pro", kDeltaPro),
+    ART(L"deltapro3", L"EcoFlow DELTA Pro 3", kDeltaPro3),
     ART(L"deltaultra", L"EcoFlow DELTA Pro Ultra", kDeltaUltra),
     ART(L"inverter", L"Microinverter", kInverter),
     ART(L"wave", L"EcoFlow WAVE", kWave),
@@ -194,8 +249,9 @@ std::wstring ForEcoFlowModel(const std::wstring& model) {
     // First match wins: the longer names come before the families they belong to.
     static const struct { const wchar_t *part, *id; } kModels[] = {
         { L"Microinverter", L"inverter" }, { L"PowerStream", L"inverter" }, { L"Alternator", L"inverter" },
-        { L"STREAM", L"stream" }, { L"RIVER", L"river" }, { L"DELTA Pro Ultra", L"deltaultra" },
-        { L"DELTA Pro", L"deltapro" }, { L"DELTA", L"delta" }, { L"WAVE", L"wave" },
+        { L"STREAM", L"stream" }, { L"RIVER 2 Pro", L"riverpro" }, { L"RIVER", L"river" },
+        { L"DELTA Pro Ultra", L"deltaultra" }, { L"DELTA Pro 3", L"deltapro3" }, { L"DELTA 3 Ultra", L"deltapro3" },
+        { L"DELTA Pro", L"deltapro" }, { L"DELTA 3", L"delta3" }, { L"DELTA", L"delta" }, { L"WAVE", L"wave" },
         { L"Panel", L"panel" }, { L"Meter", L"panel" }, { L"Generator", L"generator" },
     };
     for (const auto& m : kModels)

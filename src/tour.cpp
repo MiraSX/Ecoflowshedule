@@ -151,7 +151,7 @@ void DrawMenu(HDC dc) {
 
 void DrawStations(HDC dc) {
     const struct { const wchar_t *id, *name; int percent; } stations[] = {
-        { L"art:river", L"RIVER", 64 }, { L"art:delta", L"DELTA", 82 }, { L"art:deltapro", L"DELTA Pro", 38 }, { L"art:stream", L"STREAM", 96 } };
+        { L"art:riverpro", L"RIVER 2 Pro", 64 }, { L"art:delta", L"DELTA 2", 82 }, { L"art:deltapro", L"DELTA Pro", 38 }, { L"art:stream", L"STREAM", 96 } };
     for (int i = 0; i < 4; i++) {
         const int x = 32 + i * 142;
         Round(dc, x, 26, 130, 168, 12, P().card, P().border);
